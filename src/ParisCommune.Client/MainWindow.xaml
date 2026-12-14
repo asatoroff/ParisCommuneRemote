@@ -72,11 +72,21 @@
           </StackPanel>
          </Border>
          <Border Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14">
-          <TextBlock Text="Сервисы" FontSize="18" FontWeight="SemiBold"/>
-          <TextBlock Text="● Панель управления запущена" Foreground="#36C98F" Margin="0,8,0,0"/>
-          <TextBlock Text="● Локальные инструменты доступны" Foreground="#36C98F" Margin="0,5,0,0"/>
-          <TextBlock Text="○ Relay требует отдельной настройки" Foreground="{StaticResource Amber}" Margin="0,5,0,0"/>
-          <TextBlock Text="○ Удалённый экран ещё не подключён" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0"/>
+
+          <StackPanel>
+
+           <TextBlock Text="Сервисы" FontSize="18" FontWeight="SemiBold"/>
+
+           <TextBlock Text="● Панель управления запущена" Foreground="#36C98F" Margin="0,8,0,0"/>
+
+           <TextBlock Text="● Локальные инструменты доступны" Foreground="#36C98F" Margin="0,5,0,0"/>
+
+           <TextBlock Text="○ Relay требует отдельной настройки" Foreground="{StaticResource Amber}" Margin="0,5,0,0"/>
+
+           <TextBlock Text="○ Удалённый экран ещё не подключён" Foreground="{StaticResource TextMuted}" Margin="0,5,0,0"/>
+
+          </StackPanel>
+
          </Border>
         </StackPanel>
        </Grid>
