@@ -1,0 +1,294 @@
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Net;
+using System.Net.Sockets;
+using System.Net.Security;
+using System.Security.Authentication;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
+using System.Text;
+using System.Windows;
+using System.Windows.Threading;
+using Microsoft.Win32;
+using System.Runtime.InteropServices;
+using System.Text.Json;
+
+namespace ParisCommune.DesktopAgent;
+
+public partial class MainWindow : Window
+{
+    private TcpListener? _listener;
+    private CancellationTokenSource? _cts;
+    private X509Certificate2? _certificate;
+    private string _token = "";
+    private static readonly string ConfigDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ParisCommuneRemote");
+    private static readonly string ConfigPath = Path.Combine(ConfigDir, "desktop-agent.json");
+    private AgentConfig _config = new();
+    private SettingsChangeMonitor? _settingsMonitor;
+    private static readonly string SettingsAuditPath = Path.Combine(ConfigDir, "settings-change-audit.log");
+
+    public MainWindow()
+    {
+        InitializeComponent();
+        Loaded += (_, _) => { LoadConfig(); StartSettingsMonitor(); };
+    }
+
+    private void LoadConfig()
+    {
+        try
+        {
+            if (!File.Exists(ConfigPath)) return;
+            _config = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(ConfigPath)) ?? new AgentConfig();
+            UnattendedCheck.IsChecked = _config.Unattended;
+            AutoStartCheck.IsChecked = _config.AutoStart;
+            if (_config.Port is >= 1 and <= 65535) PortBox.Text = _config.Port.ToString();
+            if (!string.IsNullOrEmpty(_config.ProtectedToken))
+            {
+                var clear = ProtectedData.Unprotect(Convert.FromBase64String(_config.ProtectedToken), null, DataProtectionScope.CurrentUser);
+                TokenBox.Password = Encoding.UTF8.GetString(clear);
+                CryptographicOperations.ZeroMemory(clear);
+            }
+            if (_config.AutoStart && _config.Unattended && TokenBox.Password.Length >= 24)
+                StartAgent(showConfirmation: false);
+        }
+        catch (Exception ex) { StatusText.Text = "Не удалось загрузить настройки доступа: " + ex.Message; }
+    }
+
+    private void SaveConfig()
+    {
+        Directory.CreateDirectory(ConfigDir);
+        _config = new AgentConfig(UnattendedCheck.IsChecked == true, AutoStartCheck.IsChecked == true,
+            int.TryParse(PortBox.Text, out var savedPort) ? savedPort : 47833,
+            string.IsNullOrWhiteSpace(TokenBox.Password) ? _config.ProtectedToken :
+            Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(TokenBox.Password), null, DataProtectionScope.CurrentUser)));
+        File.WriteAllText(ConfigPath, JsonSerializer.Serialize(_config));
+        using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
+        if (_config.AutoStart)
+            key.SetValue("ParisCommuneDesktopAgent", $"\"{Environment.ProcessPath}\"");
+        else
+            key.DeleteValue("ParisCommuneDesktopAgent", false);
+    }
+
+    private void Start_Click(object sender, RoutedEventArgs e) => StartAgent(showConfirmation: true);
+
+    private void StartAgent(bool showConfirmation)
+    {
+        _token = TokenBox.Password;
+        if (_token.Length < 24) { if (showConfirmation) System.Windows.MessageBox.Show("Секрет должен содержать не менее 24 символов."); return; }
+        if (!int.TryParse(PortBox.Text, out var port) || port is < 1 or > 65535) { if (showConfirmation) System.Windows.MessageBox.Show("Некорректный порт."); return; }
+        if (UnattendedCheck.IsChecked != true)
+        {
+            if (showConfirmation && System.Windows.MessageBox.Show("Включить постоянный удалённый доступ? После этого подключение с правильным секретом не будет требовать подтверждения на этом ПК. Доступ можно отключить кнопкой «Отключить доступ».", "Разрешение постоянного доступа", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != MessageBoxResult.Yes)
+                return;
+            if (!showConfirmation) return;
+            UnattendedCheck.IsChecked = true;
+        }
+        else if (showConfirmation && System.Windows.MessageBox.Show("Подтвердить включение постоянного доступа? Подключения с правильным секретом будут приниматься без диалога на удалённом ПК.", "Постоянный удалённый доступ", System.Windows.MessageBoxButton.YesNo, System.Windows.MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        try
+        {
+            SaveConfig();
+            _certificate = LoadOrCreateCertificate();
+            var fingerprint = Convert.ToHexString(SHA256.HashData(_certificate.RawData));
+            FingerprintBox.Text = fingerprint;
+            _cts = new CancellationTokenSource();
+            _listener = new TcpListener(IPAddress.Any, port);
+            _listener.Start();
+            _ = AcceptLoopAsync(_cts.Token);
+            StatusText.Text = $"● ПОСТОЯННЫЙ ДОСТУП АКТИВЕН · TCP {port}";
+            StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            StartButton.IsEnabled = false; StopButton.IsEnabled = true;
+            TokenBox.IsEnabled = false; UnattendedCheck.IsEnabled = false; AutoStartCheck.IsEnabled = false;
+        }
+        catch (Exception ex) { System.Windows.MessageBox.Show("Не удалось запустить агент: " + ex.Message); }
+    }
+
+    private X509Certificate2 LoadOrCreateCertificate()
+    {
+        const string subject = "CN=ParisCommuneDesktopAgent";
+        using var store = new X509Store(StoreName.My, StoreLocation.CurrentUser);
+        store.Open(OpenFlags.ReadWrite);
+        var existing = store.Certificates.Find(X509FindType.FindBySubjectDistinguishedName, subject, false)
+            .OfType<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey && c.NotAfter > DateTime.Now);
+        if (existing != null) return new X509Certificate2(existing);
+
+        using var rsa = RSA.Create(2048);
+        var req = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
+        req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
+        var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(2));
+        store.Add(cert);
+        return new X509Certificate2(cert);
+    }
+
+    private async Task AcceptLoopAsync(CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            TcpClient client;
+            try { client = await _listener!.AcceptTcpClientAsync(ct); }
+            catch { break; }
+            _ = ServeViewerAsync(client, ct);
+        }
+    }
+
+    private async Task ServeViewerAsync(TcpClient client, CancellationToken ct)
+    {
+        using (client)
+        using (var tls = new SslStream(client.GetStream(), false))
+        {
+            try
+            {
+                await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
+                {
+                    ServerCertificate = _certificate,
+                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+                }, ct);
+                var header = new byte[4];
+                await ReadExactAsync(tls, header, ct);
+                var length = IPAddress.NetworkToHostOrder(BitConverter.ToInt32(header));
+                if (length is < 1 or > 4096) return;
+                var suppliedBytes = new byte[length];
+                await ReadExactAsync(tls, suppliedBytes, ct);
+                var supplied = Encoding.UTF8.GetString(suppliedBytes);
+                if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(_token))) return;
+
+                using var commandReader = new StreamReader(tls, new UTF8Encoding(false), false, 4096, true);
+                var commandTask = ProcessInputCommandsAsync(commandReader, ct);
+                while (!ct.IsCancellationRequested && client.Connected)
+                {
+                    byte[] frame = await Task.Run(CaptureJpeg, ct);
+                    var frameHeader = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(frame.Length));
+                    await tls.WriteAsync(frameHeader, ct);
+                    await tls.WriteAsync(frame, ct);
+                    await tls.FlushAsync(ct);
+                    await Task.Delay(350, ct);
+                }
+                await commandTask;
+            }
+            catch (OperationCanceledException) { }
+            catch (IOException) { }
+            catch (Exception ex) { await Dispatcher.InvokeAsync(() => StatusText.Text = "Ошибка сеанса: " + ex.Message); }
+        }
+    }
+
+    private async Task ProcessInputCommandsAsync(StreamReader reader, CancellationToken ct)
+    {
+        while (!ct.IsCancellationRequested)
+        {
+            var line = await reader.ReadLineAsync(ct);
+            if (line == null) return;
+            if (line.Length > 2048) continue;
+            try
+            {
+                using var doc = JsonDocument.Parse(line);
+                var root = doc.RootElement;
+                var kind = root.GetProperty("kind").GetString();
+                if (kind == "move")
+                {
+                    var x = Math.Clamp(root.GetProperty("x").GetInt32(), 0, 65535);
+                    var y = Math.Clamp(root.GetProperty("y").GetInt32(), 0, 65535);
+                    SendMouse(0x8000 | 0x0001 | 0x4000, x, y);
+                }
+                else if (kind == "click")
+                {
+                    var button = root.GetProperty("button").GetString();
+                    SendMouse(button == "right" ? 0x0008 : 0x0002, 0, 0);
+                    SendMouse(button == "right" ? 0x0010 : 0x0004, 0, 0);
+                }
+                else if (kind == "key")
+                {
+                    var vk = root.GetProperty("vk").GetInt32();
+                    if (vk is >= 1 and <= 254) SendKey((ushort)vk);
+                }
+            }
+            catch { }
+        }
+    }
+
+    private static void SendMouse(uint flags, int dx, int dy)
+    {
+        var input = new INPUT { type = 0, U = new INPUTUNION { mi = new MOUSEINPUT { dx = dx, dy = dy, dwFlags = flags } } };
+        SendInput(1, new[] { input }, Marshal.SizeOf<INPUT>());
+    }
+
+    private static void SendKey(ushort vk)
+    {
+        var down = new INPUT { type = 1, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = vk } } };
+        var up = new INPUT { type = 1, U = new INPUTUNION { ki = new KEYBDINPUT { wVk = vk, dwFlags = 0x0002 } } };
+        SendInput(1, new[] { down }, Marshal.SizeOf<INPUT>());
+        SendInput(1, new[] { up }, Marshal.SizeOf<INPUT>());
+    }
+
+    [StructLayout(LayoutKind.Sequential)] private struct INPUT { public uint type; public INPUTUNION U; }
+    [StructLayout(LayoutKind.Explicit)] private struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+    [StructLayout(LayoutKind.Sequential)] private struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+    [StructLayout(LayoutKind.Sequential)] private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+    [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
+
+    private sealed record AgentConfig(bool Unattended = false, bool AutoStart = false, int Port = 47833, string ProtectedToken = "");
+
+    private static byte[] CaptureJpeg()
+    {
+        var bounds = System.Windows.Forms.Screen.PrimaryScreen?.Bounds ?? throw new InvalidOperationException("Экран недоступен.");
+        using var bitmap = new Bitmap(bounds.Width, bounds.Height);
+        using (var graphics = Graphics.FromImage(bitmap))
+            graphics.CopyFromScreen(bounds.Left, bounds.Top, 0, 0, bitmap.Size);
+        using var output = new MemoryStream();
+        var codec = ImageCodecInfo.GetImageEncoders().First(c => c.MimeType == "image/jpeg");
+        using var parameters = new EncoderParameters(1);
+        parameters.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 65L);
+        bitmap.Save(output, codec, parameters);
+        return output.ToArray();
+    }
+
+    private static async Task ReadExactAsync(Stream stream, byte[] buffer, CancellationToken ct)
+    {
+        var offset = 0;
+        while (offset < buffer.Length)
+        {
+            var read = await stream.ReadAsync(buffer.AsMemory(offset), ct);
+            if (read == 0) throw new EndOfStreamException();
+            offset += read;
+        }
+    }
+
+    private void Stop_Click(object sender, RoutedEventArgs e) => StopAgent();
+
+    private void StartSettingsMonitor()
+    {
+        _settingsMonitor?.Dispose();
+        _settingsMonitor = new SettingsChangeMonitor(SettingsAuditPath);
+        _settingsMonitor.ChangeDetected += SettingsMonitor_ChangeDetected;
+        StatusText.Text = "Контроль выбранных системных настроек включён";
+    }
+
+    private void SettingsMonitor_ChangeDetected(object? sender, SettingsChangeDetectedEventArgs e)
+    {
+        _ = Dispatcher.InvokeAsync(() =>
+        {
+            StatusText.Text = $"ВНИМАНИЕ: {e.Area} — {e.Change} ({e.DetectedAt:HH:mm:ss})";
+            StatusText.Foreground = System.Windows.Media.Brushes.OrangeRed;
+            System.Windows.MessageBox.Show(
+                $"Алекс обнаружил изменение контролируемых настроек Windows.\n\nРаздел: {e.Area}\nСобытие: {e.Change}\nВремя: {e.DetectedAt:dd.MM.yyyy HH:mm:ss}\n\nПроверьте, кто и зачем изменил настройку. Это уведомление не означает, что изменение было вредоносным.",
+                "Алекс — контроль изменений", System.Windows.MessageBoxButton.OK, System.Windows.MessageBoxImage.Warning);
+        });
+    }
+
+    private void StopAgent()
+    {
+        _cts?.Cancel();
+        _listener?.Stop();
+        _certificate?.Dispose();
+        _certificate = null;
+        StartButton.IsEnabled = true; StopButton.IsEnabled = false;
+        TokenBox.IsEnabled = true; UnattendedCheck.IsEnabled = true; AutoStartCheck.IsEnabled = true;
+        UnattendedCheck.IsChecked = false; AutoStartCheck.IsChecked = false;
+        try { SaveConfig(); } catch { }
+        StatusText.Text = "Доступ отключён и постоянное разрешение отозвано";
+        StatusText.Foreground = System.Windows.Media.Brushes.Orange;
+    }
+
+    protected override void OnClosed(EventArgs e) { _settingsMonitor?.Dispose(); _settingsMonitor = null; StopAgent(); base.OnClosed(e); }
+}

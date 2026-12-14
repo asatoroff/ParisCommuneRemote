@@ -1,0 +1,58 @@
+name: Windows build and publish
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'ParisCommuneRemote/**'
+      - '.github/workflows/windows-build.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  DOTNET_VERSION: '8.0.x'
+  PROJECT_ROOT: 'ParisCommuneRemote'
+
+jobs:
+  build:
+    name: Build and publish Windows apps
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ env.DOTNET_VERSION }}
+
+      - name: Show SDK
+        run: dotnet --info
+
+      - name: Restore solution
+        run: dotnet restore "${{ env.PROJECT_ROOT }}/ParisCommuneRemote.sln"
+
+      - name: Build solution
+        run: dotnet build "${{ env.PROJECT_ROOT }}/ParisCommuneRemote.sln" --configuration Release --no-restore
+
+      - name: Publish Client (win-x64)
+        run: dotnet publish "${{ env.PROJECT_ROOT }}/src/ParisCommune.Client/ParisCommune.Client.csproj" --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output "artifacts/Client-win-x64"
+
+      - name: Publish Desktop Agent (win-x64)
+        run: dotnet publish "${{ env.PROJECT_ROOT }}/src/ParisCommune.DesktopAgent/ParisCommune.DesktopAgent.csproj" --configuration Release --runtime win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output "artifacts/DesktopAgent-win-x64"
+
+      - name: Publish Client (win-arm64)
+        run: dotnet publish "${{ env.PROJECT_ROOT }}/src/ParisCommune.Client/ParisCommune.Client.csproj" --configuration Release --runtime win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output "artifacts/Client-win-arm64"
+
+      - name: Publish Desktop Agent (win-arm64)
+        run: dotnet publish "${{ env.PROJECT_ROOT }}/src/ParisCommune.DesktopAgent/ParisCommune.DesktopAgent.csproj" --configuration Release --runtime win-arm64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true --output "artifacts/DesktopAgent-win-arm64"
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ParisCommuneRemote-Windows-${{ github.run_number }}
+          path: artifacts/**
+          if-no-files-found: error
+          retention-days: 30
