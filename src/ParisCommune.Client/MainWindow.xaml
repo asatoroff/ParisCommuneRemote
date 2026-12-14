@@ -65,9 +65,11 @@
         </Border>
         <StackPanel Grid.Column="1">
          <Border Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14" Margin="0,0,0,8">
-          <TextBlock Text="Карта сети" FontSize="18" FontWeight="SemiBold"/>
-          <TextBlock Text="Обнаруженные узлы и их IP-адреса отображаются в разделе сканера. Физическая топология пока не определяется." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,8,0,10"/>
-          <Button Content="Открыть сканер сети  →" Click="Scanner_Click" HorizontalAlignment="Stretch"/>
+          <StackPanel>
+           <TextBlock Text="Карта сети" FontSize="18" FontWeight="SemiBold"/>
+           <TextBlock Text="Обнаруженные узлы и их IP-адреса отображаются в разделе сканера. Физическая топология пока не определяется." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,8,0,10"/>
+           <Button Content="Открыть сканер сети  →" Click="Scanner_Click" HorizontalAlignment="Stretch"/>
+          </StackPanel>
          </Border>
          <Border Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14">
           <TextBlock Text="Сервисы" FontSize="18" FontWeight="SemiBold"/>
