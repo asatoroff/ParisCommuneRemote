@@ -100,7 +100,7 @@ public sealed class HostWorker(ILogger<HostWorker> logger) : BackgroundService
                 var supplied = root.TryGetProperty("token", out var tokenEl) ? tokenEl.GetString() ?? "" : "";
                 if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(_token)))
                 {
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "AUTH_FAILED" }, JsonSerializerOptions.Web));
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "AUTH_FAILED" }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                     return;
                 }
 
@@ -111,7 +111,7 @@ public sealed class HostWorker(ILogger<HostWorker> logger) : BackgroundService
                     var sender = root.TryGetProperty("sender", out var senderEl) ? senderEl.GetString() ?? "Управляющий ПК" : "Управляющий ПК";
                     if (string.IsNullOrWhiteSpace(text) || text.Length > 8000)
                     {
-                        await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "INVALID_MESSAGE" }, JsonSerializerOptions.Web));
+                        await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "INVALID_MESSAGE" }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                         return;
                     }
                     lock (_inboxLock)
@@ -119,7 +119,7 @@ public sealed class HostWorker(ILogger<HostWorker> logger) : BackgroundService
                         _inbox.Add(new InboxMessage(Guid.NewGuid().ToString("N"), sender, text, DateTimeOffset.UtcNow));
                         PersistInbox();
                     }
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, status = "accepted" }, JsonSerializerOptions.Web));
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, status = "accepted" }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                 }
                 else if (action == "poll")
                 {
@@ -134,11 +134,11 @@ public sealed class HostWorker(ILogger<HostWorker> logger) : BackgroundService
                             PersistInbox();
                         }
                     }
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, messages }, JsonSerializerOptions.Web));
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, messages }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                 }
                 else
                 {
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "UNKNOWN_ACTION" }, JsonSerializerOptions.Web));
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "UNKNOWN_ACTION" }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                 }
             }
             catch (AuthenticationException ex) { logger.LogWarning(ex, "TLS authentication failed."); }
@@ -164,7 +164,7 @@ public sealed class HostWorker(ILogger<HostWorker> logger) : BackgroundService
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_inboxPath)!);
             if (!File.Exists(_inboxPath)) return;
-            var saved = JsonSerializer.Deserialize<List<InboxMessage>>(File.ReadAllText(_inboxPath), JsonSerializerOptions.Web);
+            var saved = JsonSerializer.Deserialize<List<InboxMessage>>(File.ReadAllText(_inboxPath), new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (saved != null) _inbox.AddRange(saved.TakeLast(5000));
             logger.LogInformation("Loaded {Count} pending messages from durable inbox.", _inbox.Count);
         }
@@ -175,7 +175,7 @@ public sealed class HostWorker(ILogger<HostWorker> logger) : BackgroundService
     {
         Directory.CreateDirectory(Path.GetDirectoryName(_inboxPath)!);
         var temp = _inboxPath + ".tmp";
-        File.WriteAllText(temp, JsonSerializer.Serialize(_inbox, JsonSerializerOptions.Web));
+        File.WriteAllText(temp, JsonSerializer.Serialize(_inbox, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         File.Move(temp, _inboxPath, true);
     }
 
