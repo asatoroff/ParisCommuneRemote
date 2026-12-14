@@ -83,7 +83,7 @@ public sealed class RelayWorker(ILogger<RelayWorker> logger) : BackgroundService
                     var items = new List<RelayEnvelope>();
                     while (items.Count < 100 && q.TryDequeue(out var item)) items.Add(item);
                     SaveQueues();
-                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, messages = items }, JsonSerializerOptions.Web));
+                    await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, messages = items }, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
                 }
                 else await writer.WriteLineAsync("{\"ok\":false,\"error\":\"UNKNOWN_ACTION\"}");
             }
@@ -104,7 +104,7 @@ public sealed class RelayWorker(ILogger<RelayWorker> logger) : BackgroundService
         {
             Directory.CreateDirectory(Path.GetDirectoryName(_store)!);
             if (!File.Exists(_store)) return;
-            var all = JsonSerializer.Deserialize<Dictionary<string, List<RelayEnvelope>>>(File.ReadAllText(_store), JsonSerializerOptions.Web);
+            var all = JsonSerializer.Deserialize<Dictionary<string, List<RelayEnvelope>>>(File.ReadAllText(_store), new JsonSerializerOptions(JsonSerializerDefaults.Web));
             if (all != null) foreach (var pair in all) _queues[pair.Key] = new ConcurrentQueue<RelayEnvelope>(pair.Value.TakeLast(5000));
         }
         catch (Exception ex) { logger.LogError(ex, "Failed to load Relay queues."); }
@@ -116,7 +116,7 @@ public sealed class RelayWorker(ILogger<RelayWorker> logger) : BackgroundService
             Directory.CreateDirectory(Path.GetDirectoryName(_store)!);
             var snapshot = _queues.ToDictionary(x => x.Key, x => x.Value.ToArray(), StringComparer.OrdinalIgnoreCase);
             var tmp = _store + ".tmp";
-            File.WriteAllText(tmp, JsonSerializer.Serialize(snapshot, JsonSerializerOptions.Web));
+            File.WriteAllText(tmp, JsonSerializer.Serialize(snapshot, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
             File.Move(tmp, _store, true);
         }
         catch (Exception ex) { logger.LogError(ex, "Failed to persist Relay queues."); }
