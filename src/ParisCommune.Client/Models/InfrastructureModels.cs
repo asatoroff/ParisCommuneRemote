@@ -6,12 +6,6 @@ public enum HealthState { Unknown, Healthy, Warning, Critical, Offline }
 public enum ServerAuthMode { LocalWorkgroup, ActiveDirectory }
 public enum BackupRunState { Planned, Running, Succeeded, Failed, Skipped }
 
-public sealed record ServerPassport(
-    string Id, string Name, string Address, string OperatingSystem,
-    string? Manufacturer, string? Model, string? SerialNumber,
-    int? CpuCores, long? MemoryBytes, DateTimeOffset LastInventoryUtc,
-    ServerAuthMode AuthMode = ServerAuthMode.LocalWorkgroup);
-
 public sealed record MetricSample(
     string ServerId, DateTimeOffset TimestampUtc,
     double? CpuPercent, double? MemoryPercent, double? NetworkInBytesPerSec,
