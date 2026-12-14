@@ -10,6 +10,8 @@ namespace ParisCommune.Protocol;
 /// <summary>Authenticated TLS transport for the store-and-forward relay.</summary>
 public static class RelayTransport
 {
+    private static readonly JsonSerializerOptions WebJson = new(JsonSerializerDefaults.Web);
+
     public static async Task<JsonDocument> RequestAsync(string host, int port, string fingerprint,
         string relaySecret, object request, CancellationToken cancellationToken = default)
     {
@@ -24,13 +26,13 @@ public static class RelayTransport
             return expected.Length == 64 && CryptographicOperations.FixedTimeEquals(
                 Encoding.ASCII.GetBytes(actual), Encoding.ASCII.GetBytes(expected));
         });
-        await tls.AuthenticateAsClientAsync(host, cancellationToken);
+        await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = host }, cancellationToken);
         using var writer = new StreamWriter(tls, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
         using var reader = new StreamReader(tls, new UTF8Encoding(false), false, 4096, true);
-        var payload = JsonSerializer.SerializeToElement(request, JsonSerializerOptions.Web);
+        var payload = JsonSerializer.SerializeToElement(request, WebJson);
         var obj = new Dictionary<string, object?> { ["secret"] = relaySecret };
         foreach (var property in payload.EnumerateObject()) obj[property.Name] = property.Value;
-        await writer.WriteLineAsync(JsonSerializer.Serialize(obj, JsonSerializerOptions.Web));
+        await writer.WriteLineAsync(JsonSerializer.Serialize(obj, WebJson));
         var line = await reader.ReadLineAsync(cancellationToken);
         if (string.IsNullOrWhiteSpace(line) || line.Length > 2 * 1024 * 1024)
             throw new IOException("Relay вернул пустой или слишком большой ответ.");
