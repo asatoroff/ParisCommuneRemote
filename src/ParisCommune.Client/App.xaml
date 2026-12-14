@@ -2,7 +2,9 @@
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
  xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <Application.Resources>
-  <SolidColorBrush x:Key="WindowBg" Color="#10151F"/>\n  <SolidColorBrush x:Key="SidebarBg" Color="#151E2B"/>\n  <SolidColorBrush x:Key="AccentPanel" Color="#294B83"/>
+  <SolidColorBrush x:Key="WindowBg" Color="#10151F"/>
+  <SolidColorBrush x:Key="SidebarBg" Color="#151E2B"/>
+  <SolidColorBrush x:Key="AccentPanel" Color="#294B83"/>
   <SolidColorBrush x:Key="PanelBg" Color="#192231"/>
   <SolidColorBrush x:Key="PanelAlt" Color="#202C3D"/>
   <SolidColorBrush x:Key="TextMain" Color="#EDF2F8"/>
