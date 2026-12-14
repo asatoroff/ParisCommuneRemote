@@ -195,8 +195,8 @@ public partial class MainWindow : Window
                 else if (kind == "click")
                 {
                     var button = root.GetProperty("button").GetString();
-                    SendMouse(button == "right" ? 0x0008 : 0x0002, 0, 0);
-                    SendMouse(button == "right" ? 0x0010 : 0x0004, 0, 0);
+                    SendMouse((uint)(button == "right" ? 0x0008 : 0x0002), 0, 0);
+                    SendMouse((uint)(button == "right" ? 0x0010 : 0x0004), 0, 0);
                 }
                 else if (kind == "key")
                 {
