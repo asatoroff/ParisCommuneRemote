@@ -60,7 +60,28 @@
         <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
         <Border Grid.Column="0" Background="{StaticResource PanelBg}" CornerRadius="13" Padding="16" Margin="0,0,8,0">
          <DockPanel><StackPanel DockPanel.Dock="Top" Margin="0,0,0,10"><TextBlock Text="Компьютеры в сети" FontSize="18" FontWeight="SemiBold"/><TextBlock Text="Список управляемых и обнаруженных устройств" Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,3,0,0"/></StackPanel>
-          <DataGrid x:Name="DevicesGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="310" CanUserAddRows="False"><DataGrid.Columns><DataGridTextColumn Header="Компьютер" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="IP-адрес" Binding="{Binding Ip}" Width="140"/><DataGridTextColumn Header="Статус" Binding="{Binding State}" Width="120"/><DataGridTextColumn Header="Тип" Binding="{Binding Kind}" Width="120"/></DataGrid.Columns></DataGrid>
+          <DataGrid x:Name="DevicesGrid" AutoGenerateColumns="False" IsReadOnly="True" Height="310" CanUserAddRows="False">
+           <DataGrid.ContextMenu>
+            <ContextMenu>
+             <MenuItem Header="Подключиться к рабочему столу" Click="DeviceContext_Connect"/>
+             <MenuItem Header="Диагностика агента" Click="DeviceContext_Diagnostics"/>
+             <MenuItem Header="Настроить агент" Click="DeviceContext_Configure"/>
+             <MenuItem Header="Обновить агент" Click="DeviceContext_Update"/>
+             <Separator/>
+             <MenuItem Header="Отправить сообщение" Click="DeviceContext_Message"/>
+             <MenuItem Header="Подключиться через RDP" Click="DeviceContext_Rdp"/>
+             <MenuItem Header="Копировать IP-адрес" Click="DeviceContext_CopyIp"/>
+             <Separator/>
+             <MenuItem Header="Удалить из списка компьютеров" Click="DeviceContext_Remove"/>
+            </ContextMenu>
+           </DataGrid.ContextMenu>
+           <DataGrid.RowStyle>
+            <Style TargetType="DataGridRow">
+             <EventSetter Event="PreviewMouseRightButtonDown" Handler="DeviceRow_RightClick"/>
+            </Style>
+           </DataGrid.RowStyle>
+           <DataGrid.Columns><DataGridTextColumn Header="Компьютер" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="IP-адрес" Binding="{Binding Ip}" Width="140"/><DataGridTextColumn Header="Статус" Binding="{Binding State}" Width="120"/><DataGridTextColumn Header="Тип" Binding="{Binding Kind}" Width="120"/></DataGrid.Columns>
+          </DataGrid>
          </DockPanel>
         </Border>
         <StackPanel Grid.Column="1">
