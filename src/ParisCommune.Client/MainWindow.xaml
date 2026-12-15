@@ -212,9 +212,9 @@
         </DockPanel>
        </Border>
        <Border Grid.Column="1" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14">
-        <DockPanel><StackPanel DockPanel.Dock="Top" Margin="0,0,0,10"><TextBlock Text="Результаты сканирования" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="ICMP-проверка доступности; отсутствие ответа не означает свободный IP." Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
+        <DockPanel><StackPanel DockPanel.Dock="Top" Margin="0,0,0,10"><TextBlock Text="Результаты сканирования" FontSize="16" FontWeight="SemiBold"/><TextBlock Text="Проверка ICMP и поиск агента на TCP-порту 47833. Значок 🖥 означает, что агент обнаружен." Foreground="{StaticResource TextMuted}" FontSize="11" Margin="0,4,0,0"/></StackPanel>
          <DataGrid x:Name="ScanGrid" AutoGenerateColumns="False" IsReadOnly="True" CanUserAddRows="False">
-          <DataGrid.Columns><DataGridTextColumn Header="IP-адрес" Binding="{Binding IpAddress}" Width="130"/><DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Имя узла" Binding="{Binding HostName}" Width="*"/><DataGridTextColumn Header="Примечание" Binding="{Binding Note}" Width="2*"/></DataGrid.Columns>
+          <DataGrid.Columns><DataGridTextColumn Header="IP-адрес" Binding="{Binding IpAddress}" Width="130"/><DataGridTextColumn Header="Статус" Binding="{Binding Status}" Width="120"/><DataGridTextColumn Header="Тип" Binding="{Binding AgentLabel}" Width="105"/><DataGridTextColumn Header="Имя узла" Binding="{Binding HostName}" Width="*"/><DataGridTextColumn Header="Примечание" Binding="{Binding Note}" Width="2*"/></DataGrid.Columns>
          </DataGrid>
         </DockPanel>
        </Border>
