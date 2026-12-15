@@ -942,6 +942,92 @@ public partial class MainWindow : Window
         catch { return false; }
     }
 
+    private async void ConfigureRemoteAgent_Click(object sender, RoutedEventArgs e)
+    {
+        var host = DesktopHostBox.Text.Trim();
+        var token = DesktopTokenBox.Password;
+        if (string.IsNullOrWhiteSpace(host) || token.Length < 8 ||
+            !int.TryParse(DesktopPortBox.Text, out var port) || port is < 1 or > 65535)
+        {
+            MessageBox.Show("Сначала укажите адрес, порт и общий ключ (не менее 8 символов).");
+            return;
+        }
+
+        try
+        {
+            var current = await SendRemoteAgentConfigAsync(host, port, token, new { action = "getSettings" });
+            if (!current.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                throw new InvalidOperationException(current.TryGetProperty("error", out var error) ? error.GetString() : "Агент отклонил запрос.");
+            var portBox = new TextBox { Text = current.GetProperty("port").GetInt32().ToString(), Width = 110, Margin = new Thickness(0, 5, 0, 12) };
+            var autoStart = new CheckBox { Content = "Запускать агент при входе в Windows", IsChecked = current.GetProperty("autoStart").GetBoolean(), Margin = new Thickness(0, 4, 0, 12) };
+            var info = new TextBlock { Text = "Изменения применяются на удалённом компьютере. Удалённая настройка должна быть заранее разрешена в окне агента.", TextWrapping = TextWrapping.Wrap, Foreground = (Brush)FindResource("TextMuted"), Margin = new Thickness(0, 0, 0, 12) };
+            var save = new Button { Content = "Сохранить настройки", Padding = new Thickness(14, 8, 14, 8), HorizontalAlignment = HorizontalAlignment.Right };
+            var panel = new StackPanel { Margin = new Thickness(18) };
+            panel.Children.Add(new TextBlock { Text = $"Настройка агента: {host}", FontSize = 18, FontWeight = FontWeights.SemiBold });
+            panel.Children.Add(new TextBlock { Text = "Порт агента", Margin = new Thickness(0, 12, 0, 0) });
+            panel.Children.Add(portBox);
+            panel.Children.Add(autoStart);
+            panel.Children.Add(info);
+            panel.Children.Add(save);
+            var dialog = new Window { Title = "Удалённая настройка агента", Content = panel, Width = 430, Height = 280, ResizeMode = ResizeMode.NoResize, WindowStartupLocation = WindowStartupLocation.CenterOwner, Owner = this, Background = (Brush)FindResource("PanelBg"), Foreground = (Brush)FindResource("TextMain") };
+            save.Click += async (_, _) =>
+            {
+                if (!int.TryParse(portBox.Text, out var newPort) || newPort is < 1 or > 65535)
+                {
+                    MessageBox.Show(dialog, "Порт должен быть числом от 1 до 65535.", "Настройка агента", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return;
+                }
+                save.IsEnabled = false;
+                try
+                {
+                    var result = await SendRemoteAgentConfigAsync(host, port, token, new { action = "setSettings", port = newPort, autoStart = autoStart.IsChecked == true });
+                    if (!result.TryGetProperty("ok", out var saved) || !saved.GetBoolean())
+                        throw new InvalidOperationException(result.TryGetProperty("error", out var error) ? error.GetString() : "Не удалось сохранить настройки.");
+                    MessageBox.Show(dialog, "Настройки сохранены. Если порт изменён, переподключайтесь по новому порту.", "Агент настроен", MessageBoxButton.OK, MessageBoxImage.Information);
+                    dialog.DialogResult = true;
+                    dialog.Close();
+                }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(dialog, "Ошибка настройки: " + ex.Message, "Агент", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    save.IsEnabled = true;
+                }
+            };
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось получить настройки агента: " + ex.Message, "Удалённая настройка", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private async Task<JsonElement> SendRemoteAgentConfigAsync(string host, int port, string token, object request)
+    {
+        using var tcp = new TcpClient();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        await tcp.ConnectAsync(host, port, timeout.Token);
+        using var ssl = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
+            TrustRemoteDesktopCertificate(host, port, certificate));
+        await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+        {
+            TargetHost = host,
+            EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+            CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+        }, timeout.Token);
+        var secret = Encoding.UTF8.GetBytes(token);
+        var length = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(secret.Length));
+        await ssl.WriteAsync(length, timeout.Token);
+        await ssl.WriteAsync(secret, timeout.Token);
+        await ssl.WriteAsync(new byte[] { 1 }, timeout.Token);
+        using var writer = new StreamWriter(ssl, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
+        using var reader = new StreamReader(ssl, new UTF8Encoding(false), false, 4096, true);
+        await writer.WriteLineAsync(JsonSerializer.Serialize(request));
+        var line = await reader.ReadLineAsync(timeout.Token);
+        if (string.IsNullOrWhiteSpace(line)) throw new IOException("Агент не вернул ответ.");
+        using var doc = JsonDocument.Parse(line);
+        return doc.RootElement.Clone();
+    }
+
     private void AddRemoteSession_Click(object sender, RoutedEventArgs e)
     {
         if (RemoteSessionsTabs == null) return;
@@ -1036,6 +1122,7 @@ public partial class MainWindow : Window
             var length = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(secret.Length));
             await ssl.WriteAsync(length, cts.Token);
             await ssl.WriteAsync(secret, cts.Token);
+            await ssl.WriteAsync(new byte[] { 0 }, cts.Token);
             await ssl.FlushAsync(cts.Token);
             status.Text = "● Полный контроль активен · TLS · щёлкните по экрану для клавиатурного ввода";
             status.Foreground = new SolidColorBrush(Color.FromRgb(54, 201, 143));
