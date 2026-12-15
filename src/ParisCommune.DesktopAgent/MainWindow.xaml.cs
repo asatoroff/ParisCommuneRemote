@@ -314,13 +314,13 @@ public partial class MainWindow : Window
         var updateAllowed = await Dispatcher.InvokeAsync(() => AllowRemoteConfigCheck.IsChecked == true);
         if (!updateAllowed)
         {
-            var denied = Encoding.UTF8.GetBytes("{\\"ok\\":false,\\"error\\":\\"Владелец ПК не разрешил удалённое обновление агента.\\"}\\n");
+            var denied = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Владелец ПК не разрешил удалённое обновление агента.\"}\n");
             await tls.WriteAsync(denied, ct);
             return;
         }
         if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
         {
-            var unsupported = Encoding.UTF8.GetBytes("{\\"ok\\":false,\\"error\\":\\"Этот пакет обновления предназначен для Windows x64.\\"}\\n");
+            var unsupported = Encoding.UTF8.GetBytes("{\"ok\":false,\"error\":\"Этот пакет обновления предназначен для Windows x64.\"}\n");
             await tls.WriteAsync(unsupported, ct);
             return;
         }
