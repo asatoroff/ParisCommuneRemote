@@ -18,11 +18,11 @@
      </Border>
      <TextBlock Text="РАБОЧЕЕ ПРОСТРАНСТВО" Foreground="#75869D" FontSize="10" Margin="5,0,0,8"/>
      <Button Content="⌂   Обзор" HorizontalContentAlignment="Left" Click="Overview_Click" Background="#355D9C"/>
-     <Button Content="▣   Компьютеры" HorizontalContentAlignment="Left" Click="Computers_Click"/>\n     <Button Content="▣   Удалённый рабочий стол" HorizontalContentAlignment="Left" Click="RemoteDesktop_Click"/>
+     <Button Content="▣   Компьютеры" HorizontalContentAlignment="Left" Click="Computers_Click"/>     <Button Content="▣   Удалённый рабочий стол" HorizontalContentAlignment="Left" Click="RemoteDesktop_Click"/>
      <Button Content="⌕   Сканер сети" HorizontalContentAlignment="Left" Click="Scanner_Click"/>
      <Button Content="✉   Сообщения" HorizontalContentAlignment="Left" Click="Messages_Click"/>
      <Button Content="▤   Передача файлов" HorizontalContentAlignment="Left" Click="Files_Click"/>
-     <Button Content="◷   Журнал событий" HorizontalContentAlignment="Left" Click="Logs_Click"/>\n     <Button Content="◎   Интернет и Relay" HorizontalContentAlignment="Left" Click="Internet_Click"/>
+     <Button Content="◷   Журнал событий" HorizontalContentAlignment="Left" Click="Logs_Click"/>     <Button Content="◎   Интернет и Relay" HorizontalContentAlignment="Left" Click="Internet_Click"/>
      <Button Content="⚙   Центр инструментов" HorizontalContentAlignment="Left" Click="Tools_Click"/>
     </StackPanel>
     <StackPanel DockPanel.Dock="Bottom" Margin="0,12,0,0">
@@ -42,7 +42,7 @@
     <StackPanel><TextBlock x:Name="PageTitle" Text="Обзор" FontSize="26" FontWeight="SemiBold"/>
      <TextBlock x:Name="PageSubtitle" Text="Состояние управляемых устройств и локальной сети" Foreground="{StaticResource TextMuted}" Margin="0,4,0,0"/></StackPanel>
     <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
-     <Border Background="#1D3B34" CornerRadius="12" Padding="10,6"><TextBlock Text="●  Панель запущена" Foreground="#61D6A6" FontSize="12"/></Border>\n     <Button Content="☼  Тема" Click="ToggleTheme_Click" ToolTip="Переключить светлую и тёмную тему"/>
+     <Border Background="#1D3B34" CornerRadius="12" Padding="10,6"><TextBlock Text="●  Панель запущена" Foreground="#61D6A6" FontSize="12"/></Border>     <Button Content="☼  Тема" Click="ToggleTheme_Click" ToolTip="Переключить светлую и тёмную тему"/>
     </StackPanel>
    </DockPanel>
 
