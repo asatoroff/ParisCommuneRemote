@@ -146,6 +146,15 @@ public partial class MainWindow : Window
 
         try
         {
+            if (!EnsureAgentFirewallRule(port))
+            {
+                if (showConfirmation)
+                    System.Windows.MessageBox.Show(
+                        "Не удалось настроить правило брандмауэра. Разрешите запрос UAC и повторите запуск агента. " +
+                        "Приложение не отключает брандмауэр и не меняет другие правила.",
+                        "Настройка сетевого доступа", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
             SaveConfig();
             _certificate = LoadOrCreateCertificate();
             _cts = new CancellationTokenSource();
