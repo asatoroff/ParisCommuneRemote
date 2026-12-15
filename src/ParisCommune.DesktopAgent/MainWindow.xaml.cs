@@ -91,8 +91,6 @@ public partial class MainWindow : Window
         {
             SaveConfig();
             _certificate = LoadOrCreateCertificate();
-            var fingerprint = Convert.ToHexString(SHA256.HashData(_certificate.RawData));
-            FingerprintBox.Text = fingerprint;
             _cts = new CancellationTokenSource();
             _listener = new TcpListener(IPAddress.Any, port);
             _listener.Start();
