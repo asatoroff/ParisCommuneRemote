@@ -276,6 +276,11 @@ public partial class MainWindow : Window
                     await HandleRemoteConfigurationAsync(tls, ct);
                     return;
                 }
+                if (modeBuffer[0] == 2)
+                {
+                    await HandleAgentUpdateAsync(tls, ct);
+                    return;
+                }
                 if (modeBuffer[0] != 0) return;
 
                 Interlocked.Increment(ref _activeSessions);
@@ -301,6 +306,79 @@ public partial class MainWindow : Window
             catch (OperationCanceledException) { }
             catch (IOException) { }
             catch (Exception ex) { await Dispatcher.InvokeAsync(() => StatusText.Text = "Ошибка сеанса: " + ex.Message); }
+        }
+    }
+
+    private async Task HandleAgentUpdateAsync(SslStream tls, CancellationToken ct)
+    {
+        const long maxPackageSize = 300L * 1024 * 1024;
+        string? packagePath = null;
+        try
+        {
+            var sizeBuffer = new byte[8];
+            await ReadExactAsync(tls, sizeBuffer, ct);
+            var packageSize = IPAddress.NetworkToHostOrder(BitConverter.ToInt64(sizeBuffer));
+            if (packageSize is < 1 or > maxPackageSize) throw new InvalidDataException("Недопустимый размер пакета обновления.");
+            var expectedHash = new byte[32];
+            await ReadExactAsync(tls, expectedHash, ct);
+            packagePath = Path.Combine(Path.GetTempPath(), $"ParisCommune-Agent-Update-{Guid.NewGuid():N}.exe");
+            await using (var output = new FileStream(packagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            using (var sha = SHA256.Create())
+            {
+                var buffer = new byte[81920];
+                long remaining = packageSize;
+                while (remaining > 0)
+                {
+                    var read = await tls.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
+                    if (read == 0) throw new EndOfStreamException("Передача пакета прервалась.");
+                    await output.WriteAsync(buffer.AsMemory(0, read), ct);
+                    sha.TransformBlock(buffer, 0, read, null, 0);
+                    remaining -= read;
+                }
+                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                if (!CryptographicOperations.FixedTimeEquals(sha.Hash!, expectedHash))
+                    throw new InvalidDataException("Контрольная сумма пакета обновления не совпала.");
+            }
+            var processPath = Environment.ProcessPath;
+            if (string.IsNullOrWhiteSpace(processPath) || !File.Exists(processPath))
+                throw new InvalidOperationException("Не удалось определить путь установленного агента.");
+            var scriptPath = Path.Combine(Path.GetTempPath(), $"ParisCommune-Agent-Update-{Guid.NewGuid():N}.ps1");
+            var script = """
+param([int]$OldPid, [string]$Installer, [string]$AgentExe)
+try {
+    Wait-Process -Id $OldPid -ErrorAction SilentlyContinue
+    $p = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+    if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+    Start-Process -FilePath $AgentExe
+    exit 0
+} finally {
+    Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+}
+""";
+            await File.WriteAllTextAsync(scriptPath, script, Encoding.UTF8, ct);
+            var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -OldPid {Environment.ProcessId} -Installer \"{packagePath}\" -AgentExe \"{processPath}\"";
+            using var updater = Process.Start(new ProcessStartInfo
+            {
+                FileName = "powershell.exe",
+                Arguments = args,
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            if (updater is null) throw new InvalidOperationException("Не удалось запустить установщик обновления.");
+            var ok = Encoding.UTF8.GetBytes("{\"ok\":true,\"message\":\"Пакет проверен и передан установщику.\"}\n");
+            await tls.WriteAsync(ok, ct);
+            await tls.FlushAsync(ct);
+            WriteAgentLog("Получен проверенный пакет обновления агента; запрошено подтверждение UAC.");
+            Environment.Exit(0);
+        }
+        catch (Exception ex)
+        {
+            if (packagePath != null) try { File.Delete(packagePath); } catch { }
+            var json = JsonSerializer.Serialize(new { ok = false, error = ex.Message }) + "\n";
+            await tls.WriteAsync(Encoding.UTF8.GetBytes(json), CancellationToken.None);
+            await tls.FlushAsync(CancellationToken.None);
         }
     }
 
