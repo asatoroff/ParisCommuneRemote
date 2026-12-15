@@ -200,6 +200,102 @@ public partial class MainWindow : Window
 
     private void CancelScan_Click(object sender, RoutedEventArgs e) => _scanCts?.Cancel();
 
+    private void DeviceRow_RightClick(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is DataGridRow row)
+        {
+            row.IsSelected = true;
+            DevicesGrid.SelectedItem = row.Item;
+        }
+    }
+
+    private DeviceRow? GetContextDevice()
+    {
+        if (DevicesGrid.SelectedItem is DeviceRow device) return device;
+        MessageBox.Show("Сначала выберите компьютер в списке.", "Компьютеры в сети", MessageBoxButton.OK, MessageBoxImage.Information);
+        return null;
+    }
+
+    private void PrepareRemoteDevice(DeviceRow device)
+    {
+        DesktopHostBox.Text = device.Ip;
+        if (string.IsNullOrWhiteSpace(DesktopPortBox.Text)) DesktopPortBox.Text = "47833";
+        MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Удалённый доступ");
+    }
+
+    private void DeviceContext_Connect(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        PrepareRemoteDevice(device);
+        if (DesktopTokenBox.Password.Length < 8)
+        {
+            MessageBox.Show("Введите общий ключ агента в разделе «Удалённый доступ», затем повторите подключение.", "Подключение", MessageBoxButton.OK, MessageBoxImage.Information);
+            return;
+        }
+        ConnectRemote_Click(sender, e);
+    }
+
+    private void DeviceContext_Diagnostics(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        PrepareRemoteDevice(device);
+        if (DesktopTokenBox.Password.Length < 8) { MessageBox.Show("Введите общий ключ агента в разделе «Удалённый доступ»."); return; }
+        RemoteAgentDiagnostics_Click(sender, e);
+    }
+
+    private void DeviceContext_Configure(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        PrepareRemoteDevice(device);
+        if (DesktopTokenBox.Password.Length < 8) { MessageBox.Show("Введите общий ключ агента в разделе «Удалённый доступ»."); return; }
+        ConfigureRemoteAgent_Click(sender, e);
+    }
+
+    private void DeviceContext_Update(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        PrepareRemoteDevice(device);
+        if (DesktopTokenBox.Password.Length < 8) { MessageBox.Show("Введите общий ключ агента в разделе «Удалённый доступ»."); return; }
+        UpdateRemoteAgent_Click(sender, e);
+    }
+
+    private void DeviceContext_Message(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        MessageHostBox.Text = device.Ip;
+        MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Сообщения");
+        MessageDeviceCombo.SelectedIndex = -1;
+        ConversationTitle.Text = device.Name + " · " + device.Ip;
+        ConversationState.Text = "● Укажите параметры Host";
+    }
+
+    private void DeviceContext_Rdp(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        RdpHostBox.Text = device.Ip;
+        MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Центр инструментов");
+        LaunchRdp_Click(sender, e);
+    }
+
+    private void DeviceContext_CopyIp(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        Clipboard.SetText(device.Ip);
+    }
+
+    private void DeviceContext_Remove(object sender, RoutedEventArgs e)
+    {
+        var device = GetContextDevice(); if (device == null) return;
+        if (MessageBox.Show("Удалить " + device.Name + " (" + device.Ip + ") из списка компьютеров? Сам компьютер и агент не затрагиваются.",
+            "Удаление компьютера", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        _devices.Remove(device);
+        BulkDevicesList.Items.Clear();
+        foreach (var item in _devices) BulkDevicesList.Items.Add(item.Ip + " — " + item.Name);
+        SaveAppSettings();
+        TotalDevices.Text = _devices.Count.ToString();
+        OnlineDevices.Text = _devices.Count(d => d.State == "Сетевой ответ").ToString();
+    }
+
     private void AddDevice_Click(object sender, RoutedEventArgs e)
     {
         if (ScanGrid.SelectedItem is not IpScanResult selected)
