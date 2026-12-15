@@ -346,11 +346,10 @@
          <TextBlock Text="Срок действия ограничения (первая версия)" Foreground="{StaticResource TextMuted}" Margin="0,18,0,6"/>
          <ComboBox x:Name="InternetDuration" Height="34" SelectedIndex="0">
           <ComboBoxItem Content="До ручной отмены"/>
-          <ComboBoxItem Content="15 минут"/>
-          <ComboBoxItem Content="1 час"/>
-          <ComboBoxItem Content="До конца рабочего дня"/>
          </ComboBox>
-         <TextBlock Text="Важно: управляющий ПК исключается из массовой политики по умолчанию. Перед применением проверяется доступность Host и канала управления." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" FontSize="11" Margin="0,16,0,0"/>
+         <TextBlock Text="Целевой ПК, порт и общий ключ берутся из полей раздела «Удалённый доступ». Команда работает в локальной сети и сохраняет связь с локальными адресами." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" FontSize="11" Margin="0,16,0,0"/>
+         <Button x:Name="ApplyInternetPolicyButton" Content="Применить к удалённому ПК" Background="#356FD1" Margin="0,14,0,0" Click="ApplyInternetPolicy_Click"/>
+         <TextBlock x:Name="InternetPolicyStatus" Text="Ожидает команды." Foreground="{StaticResource TextMuted}" TextWrapping="Wrap" Margin="0,8,0,0"/>
         </StackPanel>
        </Border>
        <Border Grid.Column="1" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="16">
