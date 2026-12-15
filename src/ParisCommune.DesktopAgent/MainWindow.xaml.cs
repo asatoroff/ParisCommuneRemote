@@ -89,6 +89,7 @@ public partial class MainWindow : Window
             _config = JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(ConfigPath)) ?? new AgentConfig();
             UnattendedCheck.IsChecked = _config.Unattended;
             AutoStartCheck.IsChecked = _config.AutoStart;
+            AllowRemoteConfigCheck.IsChecked = _config.AllowRemoteConfiguration;
             if (_config.Port is >= 1 and <= 65535) PortBox.Text = _config.Port.ToString();
             if (!string.IsNullOrEmpty(_config.ProtectedToken))
             {
@@ -108,7 +109,8 @@ public partial class MainWindow : Window
         _config = new AgentConfig(UnattendedCheck.IsChecked == true, AutoStartCheck.IsChecked == true,
             int.TryParse(PortBox.Text, out var savedPort) ? savedPort : 47833,
             string.IsNullOrWhiteSpace(TokenBox.Password) ? _config.ProtectedToken :
-            Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(TokenBox.Password), null, DataProtectionScope.CurrentUser)));
+            Convert.ToBase64String(ProtectedData.Protect(Encoding.UTF8.GetBytes(TokenBox.Password), null, DataProtectionScope.CurrentUser)),
+            AllowRemoteConfigCheck.IsChecked == true);
         File.WriteAllText(ConfigPath, JsonSerializer.Serialize(_config));
         using var key = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run");
         if (_config.AutoStart)
@@ -200,6 +202,15 @@ public partial class MainWindow : Window
                 var supplied = Encoding.UTF8.GetString(suppliedBytes);
                 if (!CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(supplied), Encoding.UTF8.GetBytes(_token))) return;
 
+                var modeBuffer = new byte[1];
+                await ReadExactAsync(tls, modeBuffer, ct);
+                if (modeBuffer[0] == 1)
+                {
+                    await HandleRemoteConfigurationAsync(tls, ct);
+                    return;
+                }
+                if (modeBuffer[0] != 0) return;
+
                 using var commandReader = new StreamReader(tls, new UTF8Encoding(false), false, 4096, true);
                 var commandTask = ProcessInputCommandsAsync(commandReader, ct);
                 while (!ct.IsCancellationRequested && client.Connected)
@@ -216,6 +227,79 @@ public partial class MainWindow : Window
             catch (OperationCanceledException) { }
             catch (IOException) { }
             catch (Exception ex) { await Dispatcher.InvokeAsync(() => StatusText.Text = "Ошибка сеанса: " + ex.Message); }
+        }
+    }
+
+    private async Task HandleRemoteConfigurationAsync(SslStream tls, CancellationToken ct)
+    {
+        using var reader = new StreamReader(tls, new UTF8Encoding(false), false, 4096, true);
+        using var writer = new StreamWriter(tls, new UTF8Encoding(false), 4096, true) { AutoFlush = true };
+        try
+        {
+            var line = await reader.ReadLineAsync(ct);
+            if (string.IsNullOrWhiteSpace(line) || line.Length > 4096)
+                throw new InvalidDataException("Некорректный запрос настройки.");
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+            var action = root.TryGetProperty("action", out var a) ? a.GetString() : "";
+            if (AllowRemoteConfigCheck.IsChecked != true)
+            {
+                await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "Удалённая настройка отключена владельцем ПК." }));
+                return;
+            }
+
+            if (action == "getSettings")
+            {
+                await writer.WriteLineAsync(JsonSerializer.Serialize(new
+                {
+                    ok = true,
+                    port = int.TryParse(PortBox.Text, out var currentPort) ? currentPort : 47833,
+                    autoStart = AutoStartCheck.IsChecked == true,
+                    remoteConfigurationEnabled = true
+                }));
+                return;
+            }
+
+            if (action != "setSettings")
+                throw new InvalidDataException("Неизвестная операция настройки.");
+
+            var newPort = root.TryGetProperty("port", out var portElement) ? portElement.GetInt32() : 47833;
+            var newAutoStart = root.TryGetProperty("autoStart", out var autoElement) && autoElement.GetBoolean();
+            if (newPort is < 1 or > 65535)
+                throw new InvalidDataException("Порт должен быть от 1 до 65535.");
+
+            var oldPort = int.TryParse(PortBox.Text, out var previousPort) ? previousPort : 47833;
+            await Dispatcher.InvokeAsync(() =>
+            {
+                PortBox.Text = newPort.ToString();
+                AutoStartCheck.IsChecked = newAutoStart;
+                SaveConfig();
+            });
+
+            await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = true, port = newPort, autoStart = newAutoStart }));
+            if (newPort != oldPort)
+            {
+                _ = Task.Run(async () =>
+                {
+                    await Task.Delay(500, ct).ContinueWith(_ => { });
+                    await Dispatcher.InvokeAsync(() =>
+                    {
+                        try
+                        {
+                            _listener?.Stop();
+                            _listener = new TcpListener(IPAddress.Any, newPort);
+                            _listener.Start();
+                            _ = AcceptLoopAsync(_cts?.Token ?? CancellationToken.None);
+                            StatusText.Text = $"● УДАЛЁННО НАСТРОЕН · TCP {newPort}";
+                        }
+                        catch (Exception ex) { StatusText.Text = "Не удалось применить новый порт: " + ex.Message; }
+                    });
+                });
+            }
+        }
+        catch (Exception ex)
+        {
+            try { await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = ex.Message })); } catch { }
         }
     }
 
@@ -273,7 +357,7 @@ public partial class MainWindow : Window
     [StructLayout(LayoutKind.Sequential)] private struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
     [DllImport("user32.dll", SetLastError = true)] private static extern uint SendInput(uint nInputs, INPUT[] pInputs, int cbSize);
 
-    private sealed record AgentConfig(bool Unattended = false, bool AutoStart = false, int Port = 47833, string ProtectedToken = "");
+    private sealed record AgentConfig(bool Unattended = false, bool AutoStart = false, int Port = 47833, string ProtectedToken = "", bool AllowRemoteConfiguration = false);
 
     private static byte[] CaptureJpeg()
     {
