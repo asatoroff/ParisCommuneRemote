@@ -13,6 +13,8 @@ using System.Windows.Threading;
 using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Text.Json;
+using System.ComponentModel;
+using System.Windows.Forms;
 
 namespace ParisCommune.DesktopAgent;
 
@@ -27,11 +29,56 @@ public partial class MainWindow : Window
     private AgentConfig _config = new();
     private SettingsChangeMonitor? _settingsMonitor;
     private static readonly string SettingsAuditPath = Path.Combine(ConfigDir, "settings-change-audit.log");
+    private NotifyIcon? _trayIcon;
+    private bool _allowExit;
+    private bool _isClosingToTray;
 
     public MainWindow()
     {
         InitializeComponent();
-        Loaded += (_, _) => { LoadConfig(); StartSettingsMonitor(); };
+        Loaded += (_, _) => { InitializeTrayIcon(); LoadConfig(); StartSettingsMonitor(); };
+        Closing += MainWindow_Closing;
+    }
+
+    private void InitializeTrayIcon()
+    {
+        if (_trayIcon != null) return;
+        var menu = new ContextMenuStrip();
+        menu.Items.Add("Открыть агент", null, (_, _) => RestoreFromTray());
+        menu.Items.Add("Отключить удалённый доступ", null, (_, _) => Dispatcher.Invoke(StopAgent));
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Полностью завершить работу", null, (_, _) =>
+        {
+            var answer = System.Windows.MessageBox.Show(
+                "Агент остановит удалённый доступ и завершит работу. Продолжить?",
+                "Завершение агента", MessageBoxButton.YesNo, MessageBoxImage.Warning);
+            if (answer == MessageBoxResult.Yes)
+            {
+                _allowExit = true;
+                Dispatcher.Invoke(Close);
+            }
+        });
+        var icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? string.Empty) ?? System.Drawing.SystemIcons.Application;
+        _trayIcon = new NotifyIcon { Icon = icon, Text = "Парижская коммуна — агент", Visible = true, ContextMenuStrip = menu };
+        _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
+    }
+
+    private void RestoreFromTray()
+    {
+        if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(RestoreFromTray); return; }
+        Show();
+        WindowState = WindowState.Normal;
+        Activate();
+    }
+
+    private void MainWindow_Closing(object? sender, CancelEventArgs e)
+    {
+        if (_allowExit) return;
+        e.Cancel = true;
+        Hide();
+        _trayIcon?.ShowBalloonTip(1800, "Агент продолжает работать",
+            "Окно скрыто в системный трей. Для завершения используйте меню значка агента.",
+            ToolTipIcon.Info);
     }
 
     private void LoadConfig()
@@ -289,5 +336,5 @@ public partial class MainWindow : Window
         StatusText.Foreground = System.Windows.Media.Brushes.Orange;
     }
 
-    protected override void OnClosed(EventArgs e) { _settingsMonitor?.Dispose(); _settingsMonitor = null; StopAgent(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _trayIcon?.Dispose(); _trayIcon = null; _settingsMonitor?.Dispose(); _settingsMonitor = null; StopAgent(); base.OnClosed(e); }
 }
