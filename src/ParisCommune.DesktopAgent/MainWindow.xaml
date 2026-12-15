@@ -18,7 +18,7 @@
    </StackPanel>
    <CheckBox x:Name="UnattendedCheck" Content="Разрешить подключения без подтверждения каждого сеанса (постоянный доступ)" Foreground="#FFFFFF" Margin="0,12,0,0"/>
    <CheckBox x:Name="AutoStartCheck" Content="Запускать агент при входе в Windows (видимое окно агента)" Foreground="#FFFFFF" Margin="0,8,0,0"/>
-   <CheckBox x:Name="AllowRemoteConfigCheck" Content="Разрешить удалённую настройку порта и автозапуска" Foreground="#FFFFFF" Margin="0,8,0,0"/>
+   <CheckBox x:Name="AllowRemoteConfigCheck" Content="Разрешить удалённую настройку порта и автозапуска" Foreground="#FFFFFF" Margin="0,8,0,0" Checked="AllowRemoteConfigCheck_Changed" Unchecked="AllowRemoteConfigCheck_Changed"/>
   </StackPanel>
   <Border Grid.Row="3" Background="#192231" CornerRadius="10" Padding="14" Margin="0,18,0,0">
    <StackPanel>
