@@ -183,12 +183,12 @@ public partial class MainWindow : Window
     private static IpTile ToTile(IpScanResult result)
     {
         var last = result.IpAddress.Split('.').LastOrDefault() ?? "?";
-        var color = result.IsReachable ? "#249B72" : "#48566A";
+        var color = result.HasAgent ? "#2478C8" : result.IsReachable ? "#249B72" : "#48566A";
         return new IpTile
         {
             LastOctet = last,
             TileColor = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)),
-            ToolTip = $"{result.IpAddress} — {result.Status}; {result.HostName}"
+            ToolTip = $"{(result.HasAgent ? "🖥 " : "")}{result.IpAddress} — {result.Status}; {result.HostName}"
         };
     }
 
