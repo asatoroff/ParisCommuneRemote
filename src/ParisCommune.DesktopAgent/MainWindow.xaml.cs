@@ -405,7 +405,7 @@ public partial class MainWindow : Window
         // LocalSubnet traffic, including the management PC on the same LAN, is not targeted.
         const string ruleName = "ParisCommune-Block-Internet";
         var arguments = restrict
-            ? $"advfirewall firewall add rule name=\\"{ruleName}\\" dir=out action=block remoteip=Internet profile=any enable=yes"
+            ? $"advfirewall firewall add rule name=\"{ruleName}\" dir=out action=block remoteip=Internet profile=any enable=yes"
             : $"advfirewall firewall delete rule name=\\"{ruleName}\\"";
         try
         {
