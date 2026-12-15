@@ -52,6 +52,9 @@ public partial class MainWindow : Window
     private static readonly string AppSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ParisCommuneRemote", "client-settings.json");
+    private static readonly string RemoteTrustPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ParisCommuneRemote", "remote-desktop-trust.json");
     private ClientSettings _appSettings = new();
 
     public MainWindow()
@@ -900,6 +903,45 @@ public partial class MainWindow : Window
     private void Internet_Click(object sender, RoutedEventArgs e) =>
         MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Интернет-доступ");
 
+
+    private static bool TrustRemoteDesktopCertificate(string host, int port, X509Certificate? certificate)
+    {
+        if (certificate == null) return false;
+        try
+        {
+            using var cert = new X509Certificate2(certificate);
+            var actual = Convert.ToHexString(SHA256.HashData(cert.RawData));
+            var endpoint = $"{host.Trim().ToLowerInvariant()}:{port}";
+            Directory.CreateDirectory(Path.GetDirectoryName(RemoteTrustPath)!);
+            Dictionary<string, string> trusted;
+            try
+            {
+                trusted = File.Exists(RemoteTrustPath)
+                    ? JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(RemoteTrustPath)) ?? new()
+                    : new();
+            }
+            catch { trusted = new(); }
+
+            if (trusted.TryGetValue(endpoint, out var saved))
+                return CryptographicOperations.FixedTimeEquals(
+                    Encoding.ASCII.GetBytes(saved), Encoding.ASCII.GetBytes(actual));
+
+            var result = MessageBox.Show(
+                $"Это первое подключение к компьютеру {host}:{port}.\n\nСохранить его сертификат и доверять ему при следующих подключениях? Если вы не уверены, что подключаетесь к нужному компьютеру, нажмите «Нет».",
+                "Подтверждение первого подключения",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (result != MessageBoxResult.Yes) return false;
+
+            trusted[endpoint] = actual;
+            var temp = RemoteTrustPath + ".tmp";
+            File.WriteAllText(temp, JsonSerializer.Serialize(trusted, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temp, RemoteTrustPath, true);
+            return true;
+        }
+        catch { return false; }
+    }
+
     private void AddRemoteSession_Click(object sender, RoutedEventArgs e)
     {
         if (RemoteSessionsTabs == null) return;
@@ -911,7 +953,7 @@ public partial class MainWindow : Window
             Padding = new Thickness(18),
             Child = new TextBlock
             {
-                Text = "Укажите адрес, порт, общий секрет и SHA-256 отпечаток агента выше, затем нажмите «Подключить просмотр».",
+                Text = "Укажите адрес, порт и общий ключ (минимум 8 символов), затем нажмите «Подключить просмотр». При первом соединении потребуется подтвердить доверие к этому компьютеру.",
                 TextWrapping = TextWrapping.Wrap,
                 Foreground = (Brush)FindResource("TextMuted"),
                 VerticalAlignment = VerticalAlignment.Center,
@@ -927,11 +969,10 @@ public partial class MainWindow : Window
     {
         var host = DesktopHostBox.Text.Trim();
         var token = DesktopTokenBox.Password;
-        var fingerprint = DesktopFingerprintBox.Text.Trim().Replace(" ", "").ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(host) || token.Length < 24 || fingerprint.Length != 64 ||
+        if (string.IsNullOrWhiteSpace(host) || token.Length < 8 ||
             !int.TryParse(DesktopPortBox.Text, out var port) || port is < 1 or > 65535)
         {
-            MessageBox.Show("Проверьте адрес, порт, секрет (24+ символа) и SHA-256 отпечаток (64 символа).");
+            MessageBox.Show("Укажите адрес, корректный порт и общий ключ не короче 8 символов.");
             return;
         }
 
@@ -953,12 +994,7 @@ public partial class MainWindow : Window
             using var tcp = new TcpClient();
             await tcp.ConnectAsync(host, port, cts.Token);
             using var ssl = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
-            {
-                if (certificate == null) return false;
-                using var cert = new X509Certificate2(certificate);
-                var actual = Convert.ToHexString(SHA256.HashData(cert.RawData));
-                return CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(actual), Encoding.ASCII.GetBytes(fingerprint));
-            });
+                TrustRemoteDesktopCertificate(host, port, certificate));
             await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
             {
                 TargetHost = host,
