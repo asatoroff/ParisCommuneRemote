@@ -49,7 +49,7 @@ public partial class MainWindow : Window
                 TokenBox.Password = Encoding.UTF8.GetString(clear);
                 CryptographicOperations.ZeroMemory(clear);
             }
-            if (_config.AutoStart && _config.Unattended && TokenBox.Password.Length >= 24)
+            if (_config.AutoStart && _config.Unattended && TokenBox.Password.Length >= 8)
                 StartAgent(showConfirmation: false);
         }
         catch (Exception ex) { StatusText.Text = "Не удалось загрузить настройки доступа: " + ex.Message; }
@@ -75,7 +75,7 @@ public partial class MainWindow : Window
     private void StartAgent(bool showConfirmation)
     {
         _token = TokenBox.Password;
-        if (_token.Length < 24) { if (showConfirmation) System.Windows.MessageBox.Show("Секрет должен содержать не менее 24 символов."); return; }
+        if (_token.Length < 8) { if (showConfirmation) System.Windows.MessageBox.Show("Общий ключ должен содержать не менее 8 символов."); return; }
         if (!int.TryParse(PortBox.Text, out var port) || port is < 1 or > 65535) { if (showConfirmation) System.Windows.MessageBox.Show("Некорректный порт."); return; }
         if (UnattendedCheck.IsChecked != true)
         {
