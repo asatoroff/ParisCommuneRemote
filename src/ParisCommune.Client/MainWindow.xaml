@@ -462,6 +462,7 @@
         <Button Content="Подключить просмотр" Click="ConnectRemote_Click" Background="#246B50"/>
         <Button Content="Настроить агент" Click="ConfigureRemoteAgent_Click" Background="#355D9C"/>
         <Button Content="Диагностика агента" Click="RemoteAgentDiagnostics_Click" Background="#355D9C"/>
+        <Button Content="Обновить агент" Click="UpdateRemoteAgent_Click" Background="#7A5BC7"/>
        </WrapPanel>
       </StackPanel>
       <TabControl x:Name="RemoteSessionsTabs" Grid.Row="1">
