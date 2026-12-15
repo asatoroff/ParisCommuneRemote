@@ -942,6 +942,62 @@ public partial class MainWindow : Window
         catch { return false; }
     }
 
+    private async void RemoteAgentDiagnostics_Click(object sender, RoutedEventArgs e)
+    {
+        var host = DesktopHostBox.Text.Trim();
+        var token = DesktopTokenBox.Password;
+        if (string.IsNullOrWhiteSpace(host) || token.Length < 8 ||
+            !int.TryParse(DesktopPortBox.Text, out var port) || port is < 1 or > 65535)
+        {
+            MessageBox.Show("Укажите адрес, порт и общий ключ (не менее 8 символов).");
+            return;
+        }
+
+        try
+        {
+            var d = await SendRemoteAgentConfigAsync(host, port, token, new { action = "getDiagnostics" });
+            if (!d.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                throw new InvalidOperationException("Агент не вернул диагностические данные.");
+
+            string Value(string name, string fallback = "нет данных") =>
+                d.TryGetProperty(name, out var value) && value.ValueKind != JsonValueKind.Null
+                    ? value.ToString() : fallback;
+            var lines = new List<string>
+            {
+                $"Компьютер: {Value("computerName")}",
+                $"Пользователь: {Value("userName")}",
+                $"ОС: {Value("os")}",
+                $"Версия агента: {Value("agentVersion")}",
+                $"Работа агента: {TimeSpan.FromSeconds(Math.Max(0, long.TryParse(Value("uptimeSeconds", "0"), out var seconds) ? seconds : 0)):dd\\:hh\\:mm\\:ss}",
+                $"Нагрузка CPU агентом: {Value("cpuProcessPercent")}% ",
+                $"ОЗУ всего: {Value("memoryTotalMb")} МБ",
+                $"ОЗУ свободно: {Value("memoryAvailableMb")} МБ",
+                $"Активных сеансов: {Value("activeSessions")}",
+                $"Последнее подключение (UTC): {Value("lastConnectionUtc")}",
+                $"Удалённый доступ: {(Value("accessEnabled") == "True" ? "включён" : "отключён")}",
+                $"Порт: {Value("port")}"
+            };
+            var panel = new StackPanel { Margin = new Thickness(18) };
+            panel.Children.Add(new TextBlock { Text = $"Диагностика: {host}", FontSize = 19, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 12) });
+            foreach (var line in lines)
+                panel.Children.Add(new TextBlock { Text = line, Margin = new Thickness(0, 2, 0, 2), TextWrapping = TextWrapping.Wrap });
+            panel.Children.Add(new TextBlock { Text = "Последние события агента", FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 14, 0, 6) });
+            var log = new ListBox { Height = 150, ItemsSource = d.TryGetProperty("log", out var logElement) && logElement.ValueKind == JsonValueKind.Array
+                ? logElement.EnumerateArray().Select(x => x.GetString() ?? "").ToArray()
+                : Array.Empty<string>() };
+            panel.Children.Add(log);
+            var close = new Button { Content = "Закрыть", Padding = new Thickness(14, 7, 14, 7), HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 12, 0, 0) };
+            panel.Children.Add(close);
+            var dialog = new Window { Title = "Диагностика удалённого агента", Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto }, Width = 540, Height = 590, Owner = this, WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = (Brush)FindResource("PanelBg"), Foreground = (Brush)FindResource("TextMain") };
+            close.Click += (_, _) => dialog.Close();
+            dialog.ShowDialog();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось получить диагностику агента: " + ex.Message, "Диагностика", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private async void ConfigureRemoteAgent_Click(object sender, RoutedEventArgs e)
     {
         var host = DesktopHostBox.Text.Trim();
