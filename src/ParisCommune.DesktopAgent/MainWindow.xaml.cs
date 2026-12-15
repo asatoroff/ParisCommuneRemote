@@ -323,7 +323,7 @@ public partial class MainWindow : Window
             await ReadExactAsync(tls, expectedHash, ct);
             packagePath = Path.Combine(Path.GetTempPath(), $"ParisCommune-Agent-Update-{Guid.NewGuid():N}.exe");
             await using (var output = new FileStream(packagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
-            using (var sha = SHA256.Create())
+            using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
             {
                 var buffer = new byte[81920];
                 long remaining = packageSize;
@@ -332,11 +332,11 @@ public partial class MainWindow : Window
                     var read = await tls.ReadAsync(buffer.AsMemory(0, (int)Math.Min(buffer.Length, remaining)), ct);
                     if (read == 0) throw new EndOfStreamException("Передача пакета прервалась.");
                     await output.WriteAsync(buffer.AsMemory(0, read), ct);
-                    sha.TransformBlock(buffer, 0, read, null, 0);
+                    sha.AppendData(buffer, 0, read);
                     remaining -= read;
                 }
-                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
-                if (!CryptographicOperations.FixedTimeEquals(sha.Hash!, expectedHash))
+                var actualHash = sha.GetHashAndReset();
+                if (!CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
                     throw new InvalidDataException("Контрольная сумма пакета обновления не совпала.");
             }
             var processPath = Environment.ProcessPath;
@@ -344,18 +344,18 @@ public partial class MainWindow : Window
                 throw new InvalidOperationException("Не удалось определить путь установленного агента.");
             var scriptPath = Path.Combine(Path.GetTempPath(), $"ParisCommune-Agent-Update-{Guid.NewGuid():N}.ps1");
             var script = """
-param([int]$OldPid, [string]$Installer, [string]$AgentExe)
-try {
+            param([int]$OldPid, [string]$Installer, [string]$AgentExe)
+            try {
     Wait-Process -Id $OldPid -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
     if ($p.ExitCode -ne 0) { exit $p.ExitCode }
     Start-Process -FilePath $AgentExe
     exit 0
-} finally {
+            } finally {
     Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
     Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
-}
-""";
+            }
+            """;
             await File.WriteAllTextAsync(scriptPath, script, Encoding.UTF8, ct);
             var args = $"-NoProfile -ExecutionPolicy Bypass -File \"{scriptPath}\" -OldPid {Environment.ProcessId} -Installer \"{packagePath}\" -AgentExe \"{processPath}\"";
             using var updater = Process.Start(new ProcessStartInfo
