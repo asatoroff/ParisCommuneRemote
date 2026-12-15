@@ -902,16 +902,17 @@ public partial class MainWindow : Window
         MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Удалённый доступ");
     private async void ApplyInternetPolicy_Click(object sender, RoutedEventArgs e)
     {
-        var selected = BulkDevicesList.SelectedItems.Cast<object>().Select(x => x.ToString() ?? "")
-            .FirstOrDefault();
-        if (string.IsNullOrWhiteSpace(selected))
+        var address = DesktopHostBox.Text.Trim();
+        if (string.IsNullOrWhiteSpace(address))
         {
-            MessageBox.Show("Сначала выберите компьютер в разделе «Групповое управление».");
+            MessageBox.Show("Укажите IP-адрес целевого ПК в разделе «Удалённый доступ».");
             return;
         }
-
-        var address = selected.Split('—')[0].Trim();
-        var port = 47833;
+        if (!int.TryParse(DesktopPortBox.Text, out var port) || port is < 1 or > 65535)
+        {
+            MessageBox.Show("Укажите корректный порт агента в разделе «Удалённый доступ».");
+            return;
+        }
         var token = DesktopTokenBox.Password;
         if (token.Length < 8)
         {
