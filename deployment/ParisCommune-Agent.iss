@@ -1,5 +1,5 @@
 #define MyAppName "Парижская коммуна — Агент"
-#define MyAppVersion "0.9.1"
+#define MyAppVersion "0.9.2"
 #define MyAppExeName "ParisCommune.DesktopAgent.exe"
 
 [Setup]
