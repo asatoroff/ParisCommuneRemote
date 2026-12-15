@@ -259,10 +259,12 @@ public partial class MainWindow : Window
         {
             try
             {
+                // Use TLS 1.2 only for compatibility with Windows Schannel providers.
+                // TLS 1.3 ephemeral key negotiation can fail on some platform/provider combinations.
                 await tls.AuthenticateAsServerAsync(new SslServerAuthenticationOptions
                 {
                     ServerCertificate = _certificate,
-                    EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13
+                    EnabledSslProtocols = SslProtocols.Tls12
                 }, ct);
                 var header = new byte[4];
                 await ReadExactAsync(tls, header, ct);
