@@ -64,7 +64,11 @@ public partial class MainWindow : Window
         MessageHistoryList.ItemsSource = _messages;
         LoadMessages();
         LoadAppSettings();
-        foreach (var device in _appSettings.Devices) _devices.Add(device);
+        foreach (var device in _appSettings.Devices)
+        {
+            _devices.Add(device);
+            BulkDevicesList.Items.Add($"{device.Ip} — {device.Name}");
+        }
         _messagePollTimer.Tick += async (_, _) => await PollSelectedMessagesAsync();
         Loaded += (_, _) =>
         {
@@ -77,6 +81,7 @@ public partial class MainWindow : Window
             if (_appSettings.SelectedTab >= 0 && _appSettings.SelectedTab < MainTabs.Items.Count)
                 MainTabs.SelectedIndex = _appSettings.SelectedTab;
             TotalDevices.Text = _devices.Count.ToString();
+            OnlineDevices.Text = _devices.Count(d => d.State == "Сетевой ответ").ToString();
         };
         Closing += (_, _) =>
         {
