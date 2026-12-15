@@ -31,7 +31,6 @@ public partial class MainWindow : Window
     private static readonly string SettingsAuditPath = Path.Combine(ConfigDir, "settings-change-audit.log");
     private NotifyIcon? _trayIcon;
     private bool _allowExit;
-    private bool _isClosingToTray;
 
     public MainWindow()
     {
@@ -58,7 +57,7 @@ public partial class MainWindow : Window
                 Dispatcher.Invoke(Close);
             }
         });
-        var icon = Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? string.Empty) ?? System.Drawing.SystemIcons.Application;
+        var icon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath ?? string.Empty) ?? System.Drawing.SystemIcons.Application;
         _trayIcon = new NotifyIcon { Icon = icon, Text = "Парижская коммуна — агент", Visible = true, ContextMenuStrip = menu };
         _trayIcon.DoubleClick += (_, _) => RestoreFromTray();
     }
