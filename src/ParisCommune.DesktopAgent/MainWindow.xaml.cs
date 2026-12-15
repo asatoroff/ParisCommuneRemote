@@ -346,14 +346,14 @@ public partial class MainWindow : Window
             var script = """
             param([int]$OldPid, [string]$Installer, [string]$AgentExe)
             try {
-    Wait-Process -Id $OldPid -ErrorAction SilentlyContinue
-    $p = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
-    if ($p.ExitCode -ne 0) { exit $p.ExitCode }
-    Start-Process -FilePath $AgentExe
-    exit 0
+                Wait-Process -Id $OldPid -ErrorAction SilentlyContinue
+                $p = Start-Process -FilePath $Installer -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+                if ($p.ExitCode -ne 0) { exit $p.ExitCode }
+                Start-Process -FilePath $AgentExe
+                exit 0
             } finally {
-    Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
-    Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $Installer -Force -ErrorAction SilentlyContinue
+                Remove-Item -LiteralPath $PSCommandPath -Force -ErrorAction SilentlyContinue
             }
             """;
             await File.WriteAllTextAsync(scriptPath, script, Encoding.UTF8, ct);
