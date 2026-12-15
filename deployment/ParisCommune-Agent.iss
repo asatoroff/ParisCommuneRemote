@@ -1,5 +1,5 @@
 #define MyAppName "Парижская коммуна — Агент"
-#define MyAppVersion "0.9.0"
+#define MyAppVersion "0.9.1"
 #define MyAppExeName "ParisCommune.DesktopAgent.exe"
 
 [Setup]
@@ -8,6 +8,8 @@ AppName={#MyAppName}
 AppVersion={#MyAppVersion}
 AppPublisher=ParisCommune
 DefaultDirName={autopf}\ParisCommune\DesktopAgent
+UsePreviousAppDir=yes
+Uninstallable=yes
 DefaultGroupName=Парижская коммуна
 DisableProgramGroupPage=yes
 ArchitecturesInstallIn64BitMode=x64
