@@ -900,6 +900,52 @@ public partial class MainWindow : Window
     private void Overview_Click(object sender, RoutedEventArgs e) => MainTabs.SelectedIndex = 0;
     private void RemoteDesktop_Click(object sender, RoutedEventArgs e) =>
         MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Удалённый доступ");
+    private async void ApplyInternetPolicy_Click(object sender, RoutedEventArgs e)
+    {
+        var selected = BulkDevicesList.SelectedItems.Cast<object>().Select(x => x.ToString() ?? "")
+            .FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(selected))
+        {
+            MessageBox.Show("Сначала выберите компьютер в разделе «Групповое управление».");
+            return;
+        }
+
+        var address = selected.Split('—')[0].Trim();
+        var port = 47833;
+        var token = DesktopTokenBox.Password;
+        if (token.Length < 8)
+        {
+            MessageBox.Show("Укажите общий ключ агента в разделе «Удалённый доступ».");
+            return;
+        }
+
+        var restrict = InternetBlock.IsChecked == true;
+        var actionText = restrict ? "ограничить внешний интернет" : "разрешить интернет";
+        if (MessageBox.Show($"На компьютере {address} будет выполнено действие: {actionText}.\n\nЛокальная сеть и соединение с управляющим ПК сохраняются. Продолжить?",
+            "Подтверждение сетевой политики", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes)
+            return;
+
+        ApplyInternetPolicyButton.IsEnabled = false;
+        InternetPolicyStatus.Text = $"Подключение к агенту {address}…";
+        try
+        {
+            var result = await SendRemoteAgentConfigAsync(address, port, token,
+                new { action = "setInternetPolicy", restrictInternet = restrict });
+            if (!result.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                throw new InvalidOperationException(result.TryGetProperty("error", out var error) ? error.GetString() : "Агент отклонил команду.");
+            InternetPolicyStatus.Text = result.TryGetProperty("message", out var message)
+                ? message.GetString() ?? "Политика применена."
+                : "Политика применена.";
+            MessageBox.Show(InternetPolicyStatus.Text, "Сетевая политика", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            InternetPolicyStatus.Text = "Не удалось применить: " + ex.Message;
+            MessageBox.Show(InternetPolicyStatus.Text, "Сетевая политика", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        finally { ApplyInternetPolicyButton.IsEnabled = true; }
+    }
+
     private void Internet_Click(object sender, RoutedEventArgs e) =>
         MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Интернет-доступ");
 
