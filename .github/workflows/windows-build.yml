@@ -54,10 +54,12 @@ jobs:
         run: |
           $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
           if (!(Test-Path $iscc)) { throw "Inno Setup compiler not found: $iscc" }
-          & $iscc "deployment/ParisCommune-Client.iss"
-          if ($LASTEXITCODE -ne 0) { throw "Client installer compilation failed" }
           & $iscc "deployment/ParisCommune-Agent.iss"
           if ($LASTEXITCODE -ne 0) { throw "Agent installer compilation failed" }
+          New-Item -ItemType Directory -Force "artifacts/Client-win-x64/Updates" | Out-Null
+          Copy-Item "artifacts/installers/ParisCommune-Agent-Setup-x64.exe" "artifacts/Client-win-x64/Updates/ParisCommune-Agent-Setup-x64.exe" -Force
+          & $iscc "deployment/ParisCommune-Client.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Client installer compilation failed" }
 
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
