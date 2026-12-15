@@ -316,6 +316,22 @@ public partial class MainWindow : Window
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
             var action = root.TryGetProperty("action", out var a) ? a.GetString() : "";
+            if (action == "setInternetPolicy")
+            {
+                if (AllowRemoteConfigCheck.IsChecked != true)
+                    throw new InvalidOperationException("Владелец ПК не разрешил удалённое применение сетевых политик.");
+                var restrict = root.TryGetProperty("restrictInternet", out var restrictElement) && restrictElement.GetBoolean();
+                var applied = await ApplyInternetFirewallPolicyAsync(restrict, ct);
+                await writer.WriteLineAsync(JsonSerializer.Serialize(new
+                {
+                    ok = applied,
+                    message = restrict
+                        ? "Внешний интернет ограничен. Локальная сеть и локальный канал управления сохранены."
+                        : "Ограничение внешнего интернета снято.",
+                    error = applied ? null : "Windows не подтвердила применение правила брандмауэра."
+                }));
+                return;
+            }
             if (action == "getDiagnostics")
             {
                 var diagnostics = await CollectDiagnosticsAsync(ct);
@@ -380,6 +396,40 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             try { await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = ex.Message })); } catch { }
+        }
+    }
+
+    private static async Task<bool> ApplyInternetFirewallPolicyAsync(bool restrict, CancellationToken ct)
+    {
+        // A named outbound block for the Windows Firewall Internet address set.
+        // LocalSubnet traffic, including the management PC on the same LAN, is not targeted.
+        const string ruleName = "ParisCommune-Block-Internet";
+        var arguments = restrict
+            ? $"advfirewall firewall add rule name=\\"{ruleName}\\" dir=out action=block remoteip=Internet profile=any enable=yes"
+            : $"advfirewall firewall delete rule name=\\"{ruleName}\\"";
+        try
+        {
+            using var process = Process.Start(new ProcessStartInfo
+            {
+                FileName = "netsh.exe",
+                Arguments = arguments,
+                UseShellExecute = true,
+                Verb = "runas",
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            if (process is null) return false;
+            await process.WaitForExitAsync(ct);
+            var success = process.ExitCode == 0 || (!restrict && process.ExitCode != 0);
+            if (success)
+                WriteAgentLog(restrict
+                    ? "Применена политика: блокировка внешнего интернета (LocalSubnet сохранён)."
+                    : "Политика блокировки внешнего интернета снята.");
+            return success;
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            WriteAgentLog("Владелец ПК отклонил запрос UAC для сетевой политики.");
+            throw new InvalidOperationException("Операция отменена пользователем в запросе Windows UAC.");
         }
     }
 
