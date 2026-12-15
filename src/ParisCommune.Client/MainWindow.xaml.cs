@@ -989,6 +989,67 @@ public partial class MainWindow : Window
         catch { return false; }
     }
 
+    private async void UpdateRemoteAgent_Click(object sender, RoutedEventArgs e)
+    {
+        var host = DesktopHostBox.Text.Trim();
+        var token = DesktopTokenBox.Password;
+        if (string.IsNullOrWhiteSpace(host) || token.Length < 8 ||
+            !int.TryParse(DesktopPortBox.Text, out var port) || port is < 1 or > 65535)
+        {
+            MessageBox.Show("Укажите адрес, порт и общий ключ агента.", "Обновление агента", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        var packagePath = Path.Combine(AppContext.BaseDirectory, "Updates", "ParisCommune-Agent-Setup-x64.exe");
+        if (!File.Exists(packagePath))
+        {
+            MessageBox.Show("Пакет агента не найден. Установите актуальную управляющую панель из полного установщика.",
+                "Обновление агента", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        if (MessageBox.Show($"Будет обновлён агент на компьютере {host}. На удалённом ПК потребуется подтвердить запрос UAC. Настройки и сертификат хранятся отдельно. Продолжить?",
+            "Обновление удалённого агента", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+        try
+        {
+            var info = new FileInfo(packagePath);
+            await using var package = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            var hash = await SHA256.HashDataAsync(package);
+            package.Position = 0;
+            using var tcp = new TcpClient();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
+            await tcp.ConnectAsync(host, port, timeout.Token);
+            using var ssl = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
+                TrustRemoteDesktopCertificate(host, port, certificate));
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = host,
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+            }, timeout.Token);
+            var secret = Encoding.UTF8.GetBytes(token);
+            var length = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(secret.Length));
+            await ssl.WriteAsync(length, timeout.Token);
+            await ssl.WriteAsync(secret, timeout.Token);
+            await ssl.WriteAsync(new byte[] { 2 }, timeout.Token);
+            var sizeHeader = BitConverter.GetBytes(IPAddress.HostToNetworkOrder((long)info.Length));
+            await ssl.WriteAsync(sizeHeader, timeout.Token);
+            await ssl.WriteAsync(hash, timeout.Token);
+            await package.CopyToAsync(ssl, 81920, timeout.Token);
+            await ssl.FlushAsync(timeout.Token);
+            using var reader = new StreamReader(ssl, new UTF8Encoding(false), false, 4096, true);
+            var response = await reader.ReadLineAsync(timeout.Token);
+            if (string.IsNullOrWhiteSpace(response)) throw new IOException("Агент не подтвердил получение пакета.");
+            using var result = JsonDocument.Parse(response);
+            if (!result.RootElement.TryGetProperty("ok", out var ok) || !ok.GetBoolean())
+                throw new InvalidOperationException(result.RootElement.TryGetProperty("error", out var error) ? error.GetString() : "Агент отклонил обновление.");
+            MessageBox.Show("Пакет проверен и передан установщику. На удалённом ПК подтвердите запрос UAC; после установки агент запустится автоматически.",
+                "Обновление передано", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось обновить агент: " + ex.Message, "Обновление агента", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
     private async void RemoteAgentDiagnostics_Click(object sender, RoutedEventArgs e)
     {
         var host = DesktopHostBox.Text.Trim();
