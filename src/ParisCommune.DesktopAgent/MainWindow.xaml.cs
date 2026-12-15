@@ -118,6 +118,11 @@ public partial class MainWindow : Window
             key.DeleteValue("ParisCommuneDesktopAgent", false);
     }
 
+    private void AllowRemoteConfigCheck_Changed(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded) SaveConfig();
+    }
+
     private void Start_Click(object sender, RoutedEventArgs e) => StartAgent(showConfirmation: true);
 
     private void StartAgent(bool showConfirmation)
