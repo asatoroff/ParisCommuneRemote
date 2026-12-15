@@ -406,7 +406,7 @@ public partial class MainWindow : Window
         const string ruleName = "ParisCommune-Block-Internet";
         var arguments = restrict
             ? $"advfirewall firewall add rule name=\"{ruleName}\" dir=out action=block remoteip=Internet profile=any enable=yes"
-            : $"advfirewall firewall delete rule name=\\"{ruleName}\\"";
+            : $"advfirewall firewall delete rule name=\"{ruleName}\"";
         try
         {
             using var process = Process.Start(new ProcessStartInfo
