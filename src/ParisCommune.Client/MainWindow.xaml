@@ -342,8 +342,8 @@
          <TextBlock Text="Режим доступа" FontSize="16" FontWeight="SemiBold"/>
          <RadioButton x:Name="InternetAllow" GroupName="InternetPolicy" IsChecked="True" Content="Разрешить интернет" Foreground="#DCE6F2" Margin="0,14,0,0"/>
          <RadioButton x:Name="InternetBlock" GroupName="InternetPolicy" Content="Ограничить внешний интернет" Foreground="#DCE6F2" Margin="0,10,0,0"/>
-         <RadioButton x:Name="InternetSchedule" GroupName="InternetPolicy" Content="Ограничить по расписанию (будет реализовано отдельно)" Foreground="#DCE6F2" Margin="0,10,0,0"/>
-         <TextBlock Text="Срок действия ограничения" Foreground="{StaticResource TextMuted}" Margin="0,18,0,6"/>
+         <RadioButton x:Name="InternetSchedule" GroupName="InternetPolicy" Content="Ограничить по расписанию (позже)" Foreground="#8794A6" IsEnabled="False" Margin="0,10,0,0"/>
+         <TextBlock Text="Срок действия ограничения (первая версия)" Foreground="{StaticResource TextMuted}" Margin="0,18,0,6"/>
          <ComboBox x:Name="InternetDuration" Height="34" SelectedIndex="0">
           <ComboBoxItem Content="До ручной отмены"/>
           <ComboBoxItem Content="15 минут"/>
