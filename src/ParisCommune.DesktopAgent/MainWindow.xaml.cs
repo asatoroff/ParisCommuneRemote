@@ -14,6 +14,7 @@ using Microsoft.Win32;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Windows.Forms;
 
 namespace ParisCommune.DesktopAgent;
@@ -31,6 +32,9 @@ public partial class MainWindow : Window
     private static readonly string SettingsAuditPath = Path.Combine(ConfigDir, "settings-change-audit.log");
     private NotifyIcon? _trayIcon;
     private bool _allowExit;
+    private DateTime? _lastConnectionUtc;
+    private int _activeSessions;
+    private DateTime _agentStartedUtc = DateTime.UtcNow;
 
     public MainWindow()
     {
@@ -147,6 +151,8 @@ public partial class MainWindow : Window
             _cts = new CancellationTokenSource();
             _listener = new TcpListener(IPAddress.Any, port);
             _listener.Start();
+            _agentStartedUtc = DateTime.UtcNow;
+            WriteAgentLog($"Агент запущен на TCP {port}.");
             _ = AcceptLoopAsync(_cts.Token);
             StatusText.Text = $"● ПОСТОЯННЫЙ ДОСТУП АКТИВЕН · TCP {port}";
             StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
@@ -215,6 +221,11 @@ public partial class MainWindow : Window
                 }
                 if (modeBuffer[0] != 0) return;
 
+                Interlocked.Increment(ref _activeSessions);
+                _lastConnectionUtc = DateTime.UtcNow;
+                WriteAgentLog("Успешное подключение к удалённому рабочему столу.");
+                try
+                {
                 using var commandReader = new StreamReader(tls, new UTF8Encoding(false), false, 4096, true);
                 var commandTask = ProcessInputCommandsAsync(commandReader, ct);
                 while (!ct.IsCancellationRequested && client.Connected)
@@ -227,6 +238,8 @@ public partial class MainWindow : Window
                     await Task.Delay(350, ct);
                 }
                 await commandTask;
+                }
+                finally { Interlocked.Decrement(ref _activeSessions); }
             }
             catch (OperationCanceledException) { }
             catch (IOException) { }
@@ -246,6 +259,12 @@ public partial class MainWindow : Window
             using var doc = JsonDocument.Parse(line);
             var root = doc.RootElement;
             var action = root.TryGetProperty("action", out var a) ? a.GetString() : "";
+            if (action == "getDiagnostics")
+            {
+                var diagnostics = await CollectDiagnosticsAsync(ct);
+                await writer.WriteLineAsync(JsonSerializer.Serialize(diagnostics));
+                return;
+            }
             if (AllowRemoteConfigCheck.IsChecked != true)
             {
                 await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = "Удалённая настройка отключена владельцем ПК." }));
@@ -305,6 +324,73 @@ public partial class MainWindow : Window
         {
             try { await writer.WriteLineAsync(JsonSerializer.Serialize(new { ok = false, error = ex.Message })); } catch { }
         }
+    }
+
+    private async Task<object> CollectDiagnosticsAsync(CancellationToken ct)
+    {
+        double cpuPercent = 0;
+        using (var process = Process.GetCurrentProcess())
+        {
+            var cpuBefore = process.TotalProcessorTime;
+            var wallBefore = Stopwatch.GetTimestamp();
+            await Task.Delay(350, ct);
+            process.Refresh();
+            var elapsed = Stopwatch.GetElapsedTime(wallBefore).TotalMilliseconds;
+            var cpuMs = (process.TotalProcessorTime - cpuBefore).TotalMilliseconds;
+            cpuPercent = elapsed > 0 ? Math.Clamp(cpuMs / (elapsed * Environment.ProcessorCount) * 100, 0, 100) : 0;
+        }
+
+        var memory = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        var memoryAvailable = GlobalMemoryStatusEx(ref memory);
+        var logTail = ReadRecentAgentLog(12);
+        return new
+        {
+            ok = true,
+            computerName = Environment.MachineName,
+            userName = Environment.UserName,
+            os = Environment.OSVersion.VersionString,
+            agentVersion = typeof(MainWindow).Assembly.GetName().Version?.ToString() ?? "unknown",
+            uptimeSeconds = (long)(DateTime.UtcNow - _agentStartedUtc).TotalSeconds,
+            cpuProcessPercent = Math.Round(cpuPercent, 1),
+            memoryTotalMb = memoryAvailable ? Math.Round(memory.TotalPhys / 1048576d, 0) : (double?)null,
+            memoryAvailableMb = memoryAvailable ? Math.Round(memory.AvailPhys / 1048576d, 0) : (double?)null,
+            activeSessions = Volatile.Read(ref _activeSessions),
+            lastConnectionUtc = _lastConnectionUtc,
+            accessEnabled = _listener != null,
+            port = int.TryParse(PortBox.Text, out var port) ? port : 47833,
+            log = logTail
+        };
+    }
+
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Auto)]
+    private struct MemoryStatusEx
+    {
+        public uint Length, MemoryLoad;
+        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+    }
+    [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
+
+    private static void WriteAgentLog(string message)
+    {
+        try
+        {
+            Directory.CreateDirectory(ConfigDir);
+            File.AppendAllText(Path.Combine(ConfigDir, "agent.log"),
+                $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss}] {message}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
+    private static string[] ReadRecentAgentLog(int count)
+    {
+        try
+        {
+            var path = Path.Combine(ConfigDir, "agent.log");
+            return File.Exists(path) ? File.ReadLines(path).TakeLast(count).ToArray() : Array.Empty<string>();
+        }
+        catch { return Array.Empty<string>(); }
     }
 
     private async Task ProcessInputCommandsAsync(StreamReader reader, CancellationToken ct)
@@ -420,6 +506,7 @@ public partial class MainWindow : Window
         TokenBox.IsEnabled = true; UnattendedCheck.IsEnabled = true; AutoStartCheck.IsEnabled = true;
         UnattendedCheck.IsChecked = false; AutoStartCheck.IsChecked = false;
         try { SaveConfig(); } catch { }
+        WriteAgentLog("Удалённый доступ отключён локально.");
         StatusText.Text = "Доступ отключён и постоянное разрешение отозвано";
         StatusText.Foreground = System.Windows.Media.Brushes.Orange;
     }
