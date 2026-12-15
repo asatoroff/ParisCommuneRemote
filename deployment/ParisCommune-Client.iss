@@ -1,5 +1,5 @@
 #define MyAppName "Парижская коммуна — Управляющая панель"
-#define MyAppVersion "0.9.1"
+#define MyAppVersion "0.9.2"
 #define MyAppExeName "ParisCommune.Client.exe"
 
 [Setup]
@@ -33,7 +33,6 @@ Name: "autostart"; Description: "Запускать управляющую па�
 
 [Files]
 Source: "..\artifacts\Client-win-x64\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\artifacts\Client-win-x64\Updates\ParisCommune-Agent-Setup-x64.exe"; DestDir: "{app}\Updates"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\Парижская коммуна\Управляющая панель"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"
