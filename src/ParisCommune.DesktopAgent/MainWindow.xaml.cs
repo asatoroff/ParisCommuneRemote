@@ -171,6 +171,54 @@ public partial class MainWindow : Window
         catch (Exception ex) { System.Windows.MessageBox.Show("Не удалось запустить агент: " + ex.Message); }
     }
 
+    private static bool EnsureAgentFirewallRule(int port)
+    {
+        // Add only an inbound TCP rule for this agent port on Private/Domain profiles.
+        // The application never disables Windows Firewall or changes unrelated rules.
+        var ruleName = $"ParisCommuneAgent-TCP-{port}";
+        try
+        {
+            using var check = new Process
+            {
+                StartInfo = new ProcessStartInfo
+                {
+                    FileName = "netsh.exe",
+                    Arguments = $"advfirewall firewall show rule name=\"{ruleName}\"",
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true
+                }
+            };
+            check.Start();
+            var output = check.StandardOutput.ReadToEnd();
+            check.WaitForExit(5000);
+            if (check.ExitCode == 0 && !output.Contains("No rules match", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+        catch { }
+
+        try
+        {
+            using var elevated = Process.Start(new ProcessStartInfo
+            {
+                FileName = "netsh.exe",
+                Arguments = $"advfirewall firewall add rule name=\"{ruleName}\" dir=in action=allow protocol=TCP localport={port} profile=private,domain",
+                Verb = "runas",
+                UseShellExecute = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            });
+            if (elevated is null || !elevated.WaitForExit(15000))
+                return false;
+            return elevated.ExitCode == 0;
+        }
+        catch (System.ComponentModel.Win32Exception ex) when (ex.NativeErrorCode == 1223)
+        {
+            return false;
+        }
+        catch { return false; }
+    }
+
     private X509Certificate2 LoadOrCreateCertificate()
     {
         const string subject = "CN=ParisCommuneDesktopAgent";
