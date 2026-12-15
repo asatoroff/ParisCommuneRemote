@@ -358,10 +358,10 @@
          <TextBlock Text="• Не отключать Windows Firewall целиком." Foreground="{StaticResource TextMuted}" Margin="0,12,0,0"/>
          <TextBlock Text="• Не блокировать локальные подсети и loopback." Foreground="{StaticResource TextMuted}" Margin="0,8,0,0"/>
          <TextBlock Text="• Сохранить DHCP/DNS и канал управления по выбранной схеме." Foreground="{StaticResource TextMuted}" Margin="0,8,0,0"/>
-         <TextBlock Text="• Временные правила должны автоматически сниматься по таймеру." Foreground="{StaticResource TextMuted}" Margin="0,8,0,0"/>
+         <TextBlock Text="• В первой версии действует до ручной отмены; расписание добавим отдельно." Foreground="{StaticResource TextMuted}" Margin="0,8,0,0"/>
          <TextBlock Text="• Каждое изменение журналируется; предусмотрен аварийный откат." Foreground="{StaticResource TextMuted}" Margin="0,8,0,0"/>
          <Border Background="#3A3020" CornerRadius="8" Padding="10" Margin="0,18,0,0">
-          <TextBlock Text="В этой сборке экран является проектной заготовкой: удалённое применение сетевых правил ещё не подключено." Foreground="#F0C77A" TextWrapping="Wrap" FontSize="12"/>
+          <TextBlock Text="На целевом ПК Windows запросит подтверждение UAC для изменения брандмауэра. Применяется только правило внешнего интернета; локальная сеть сохраняется." Foreground="#F0C77A" TextWrapping="Wrap" FontSize="12"/>
          </Border>
         </StackPanel>
        </Border>
