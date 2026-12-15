@@ -1109,8 +1109,10 @@ public partial class MainWindow : Window
 
     private void SetBrush(string key, string hex)
     {
-        if (Application.Current.Resources[key] is SolidColorBrush brush)
-            brush.Color = (Color)ColorConverter.ConvertFromString(hex);
+        // Не изменяем существующий ресурс: WPF может заморозить SolidColorBrush,
+        // созданный через StaticResource. Заменяем его новым изменяемым объектом.
+        var color = (Color)ColorConverter.ConvertFromString(hex);
+        Application.Current.Resources[key] = new SolidColorBrush(color);
     }
     private void Computers_Click(object sender, RoutedEventArgs e) => MainTabs.SelectedIndex = 0;
     private void Scanner_Click(object sender, RoutedEventArgs e) => MainTabs.SelectedItem = MainTabs.Items.Cast<TabItem>().FirstOrDefault(t => t.Header?.ToString() == "Сканер сети");
