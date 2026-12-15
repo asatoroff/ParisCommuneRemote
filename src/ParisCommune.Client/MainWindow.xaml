@@ -468,7 +468,7 @@
         <Border Background="{StaticResource PanelBg}" CornerRadius="10" Padding="22">
          <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" MaxWidth="620">
           <TextBlock Text="Удалённый рабочий стол" FontSize="23" FontWeight="SemiBold" HorizontalAlignment="Center"/>
-          <TextBlock Text="Выберите компьютер в списке и создайте отдельную вкладку сеанса. В этой версии вкладки и рабочие пространства подготовлены, но передача видеопотока и управление мышью/клавиатурой ещё не реализованы." TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,12,0,18"/>
+          <TextBlock Text="Введите адрес и порт агента, общий ключ от 8 символов и подключитесь. Отпечаток сертификата запоминается автоматически после подтверждения первого соединения; при последующих подключениях проверяется автоматически." TextWrapping="Wrap" TextAlignment="Center" Foreground="{StaticResource TextMuted}" Margin="0,12,0,18"/>
           <TextBox x:Name="RemoteSessionTargetBox" Width="340" Height="36" ToolTip="Имя компьютера или IP-адрес" />
           <Button Content="＋ Открыть вкладку сеанса" Click="AddRemoteSession_Click" Margin="0,12,0,0" Padding="18,10"/>
           <Border Background="#202C3D" CornerRadius="8" Padding="12" Margin="0,14,0,0"><TextBlock Text="Безопасность: сеанс должен быть видим пользователю управляемого ПК; режим просмотра и управление вводом будут запрашивать отдельное разрешение." TextWrapping="Wrap" TextAlignment="Center"/></Border>
