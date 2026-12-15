@@ -461,6 +461,7 @@
         <TextBox x:Name="DesktopPortBox" Width="70" Height="32" Text="47833" ToolTip="Порт агента"/>
         <PasswordBox x:Name="DesktopTokenBox" Width="190" Height="32" ToolTip="Общий ключ — минимум 8 символов"/>
         <Button Content="Подключить просмотр" Click="ConnectRemote_Click" Background="#246B50"/>
+        <Button Content="Настроить агент" Click="ConfigureRemoteAgent_Click" Background="#355D9C"/>
        </WrapPanel>
       </StackPanel>
       <TabControl x:Name="RemoteSessionsTabs" Grid.Row="1">
