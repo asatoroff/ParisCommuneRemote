@@ -33,8 +33,53 @@
    <Setter Property="Background" Value="#26354A"/><Setter Property="Foreground" Value="#DCE6F2"/>
    <Setter Property="Padding" Value="8"/><Setter Property="BorderThickness" Value="0"/>
   </Style>
+  <!-- Единая тёмная палитра для всех основных и вложенных вкладок -->
+  <Style TargetType="TabControl">
+   <Setter Property="Background" Value="#101824"/>
+   <Setter Property="Foreground" Value="#FFFFFF"/>
+   <Setter Property="BorderBrush" Value="#34445A"/>
+   <Setter Property="BorderThickness" Value="1"/>
+  </Style>
   <Style TargetType="TabItem">
-   <Setter Property="Foreground" Value="#DCE6F2"/><Setter Property="Padding" Value="16,10"/>
+   <Setter Property="Foreground" Value="#FFFFFF"/>
+   <Setter Property="Background" Value="#202C3D"/>
+   <Setter Property="BorderBrush" Value="#34445A"/>
+   <Setter Property="Padding" Value="16,10"/>
+   <Setter Property="Margin" Value="2,2,2,0"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Style.Triggers>
+    <Trigger Property="IsSelected" Value="True">
+     <Setter Property="Foreground" Value="#FFFFFF"/>
+     <Setter Property="Background" Value="#355D9C"/>
+     <Setter Property="BorderBrush" Value="#4F8CFF"/>
+    </Trigger>
+    <Trigger Property="IsMouseOver" Value="True">
+     <Setter Property="Foreground" Value="#FFFFFF"/>
+     <Setter Property="Background" Value="#2B3B52"/>
+    </Trigger>
+    <Trigger Property="IsEnabled" Value="False">
+     <Setter Property="Foreground" Value="#8794A6"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style TargetType="ComboBox">
+   <Setter Property="Background" Value="#111A27"/>
+   <Setter Property="Foreground" Value="#FFFFFF"/>
+   <Setter Property="BorderBrush" Value="#34445A"/>
+   <Setter Property="Padding" Value="7,5"/>
+  </Style>
+  <Style TargetType="ListBox">
+   <Setter Property="Background" Value="#111A27"/>
+   <Setter Property="Foreground" Value="#FFFFFF"/>
+   <Setter Property="BorderBrush" Value="#34445A"/>
+  </Style>
+  <Style TargetType="CheckBox">
+   <Setter Property="Foreground" Value="#FFFFFF"/>
+   <Setter Property="Margin" Value="2,4,2,4"/>
+  </Style>
+  <Style TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#FFFFFF"/>
+   <Setter Property="Margin" Value="2,4,2,4"/>
   </Style>
  </Application.Resources>
 </Application>
