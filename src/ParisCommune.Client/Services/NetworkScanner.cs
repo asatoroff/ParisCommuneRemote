@@ -58,7 +58,11 @@ public sealed class NetworkScanner
                 if (index >= results.Length) break;
 
                 var address = FromUInt32(baseValue + (uint)(index + 1));
-                var reachable = await ProbeAsync(address, cancellationToken);
+                var probeTask = ProbeAsync(address, cancellationToken);
+                var agentTask = ProbeAgentAsync(address, cancellationToken);
+                await Task.WhenAll(probeTask, agentTask);
+                var reachable = probeTask.Result;
+                var hasAgent = agentTask.Result;
                 string host = "—";
                 if (reachable)
                 {
@@ -73,10 +77,11 @@ public sealed class NetworkScanner
                 results[index] = new IpScanResult
                 {
                     IpAddress = address.ToString(),
-                    IsReachable = reachable,
-                    Status = reachable ? "Доступен" : "Нет ответа",
+                    IsReachable = reachable || hasAgent,
+                    HasAgent = hasAgent,
+                    Status = hasAgent ? "Агент найден" : reachable ? "Доступен" : "Нет ответа",
                     HostName = host,
-                    Note = reachable ? "Ответ ICMP получен" : "Устройство может блокировать ICMP"
+                    Note = hasAgent ? "🖥 Агент Парижской коммуны доступен по TCP 47833" : reachable ? "Ответ ICMP получен" : "Устройство может блокировать ICMP"
                 };
                 var done = Interlocked.Increment(ref completed);
                 progress?.Report((int)(done * 100.0 / results.Length));
@@ -85,6 +90,24 @@ public sealed class NetworkScanner
 
         await Task.WhenAll(workers);
         return results.OrderBy(r => IPAddress.Parse(r.IpAddress).GetAddressBytes(), ByteArrayComparer.Instance).ToArray();
+    }
+
+    private static async Task<bool> ProbeAgentAsync(IPAddress address, CancellationToken ct)
+    {
+        // Порт агента по умолчанию. Успешное TCP-соединение обнаруживает агент,
+        // даже если компьютер блокирует ICMP. Это проверка доступности порта,
+        // не аутентификация и не удалённое подключение.
+        using var client = new TcpClient(AddressFamily.InterNetwork);
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(300);
+        try
+        {
+            await client.ConnectAsync(address, 47833, timeout.Token);
+            return client.Connected;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return false; }
+        catch (SocketException) { return false; }
+        catch (ObjectDisposedException) { return false; }
     }
 
     private static async Task<bool> ProbeAsync(IPAddress address, CancellationToken ct)
