@@ -49,6 +49,10 @@ public partial class MainWindow : Window
     private static readonly string ProfilesPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ParisCommuneRemote", "policy-profiles.json");
+    private static readonly string AppSettingsPath = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "ParisCommuneRemote", "client-settings.json");
+    private ClientSettings _appSettings = new();
 
     public MainWindow()
     {
@@ -59,9 +63,27 @@ public partial class MainWindow : Window
         ProfilesList.ItemsSource = _profiles;
         MessageHistoryList.ItemsSource = _messages;
         LoadMessages();
+        LoadAppSettings();
+        foreach (var device in _appSettings.Devices) _devices.Add(device);
         _messagePollTimer.Tick += async (_, _) => await PollSelectedMessagesAsync();
-        Loaded += (_, _) => { RefreshSubnets(); LoadProfiles(); FilePathBox.Text = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile); LoadLocalFiles(); };
-        Closing += (_, _) => { _messagePollTimer.Stop(); foreach (var session in _desktopSessions.Values) session.Cancel(); };
+        Loaded += (_, _) =>
+        {
+            RefreshSubnets();
+            if (!string.IsNullOrWhiteSpace(_appSettings.Subnet)) SubnetBox.Text = _appSettings.Subnet;
+            LoadProfiles();
+            FilePathBox.Text = Directory.Exists(_appSettings.LastFolder) ? _appSettings.LastFolder : Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            LoadLocalFiles();
+            ApplyTheme(_appSettings.LightTheme);
+            if (_appSettings.SelectedTab >= 0 && _appSettings.SelectedTab < MainTabs.Items.Count)
+                MainTabs.SelectedIndex = _appSettings.SelectedTab;
+            TotalDevices.Text = _devices.Count.ToString();
+        };
+        Closing += (_, _) =>
+        {
+            SaveAppSettings();
+            _messagePollTimer.Stop();
+            foreach (var session in _desktopSessions.Values) session.Cancel();
+        };
     }
 
 
@@ -189,6 +211,7 @@ public partial class MainWindow : Window
             State = selected.IsReachable ? "Сетевой ответ" : "Не проверен",
             Kind = "Неизвестно"
         });
+        SaveAppSettings();
         BulkDevicesList.Items.Add($"{selected.IpAddress} — {selected.HostName}");
         TotalDevices.Text = _devices.Count.ToString();
         OnlineDevices.Text = _devices.Count(d => d.State == "Сетевой ответ").ToString();
@@ -640,14 +663,18 @@ public partial class MainWindow : Window
         catch (Exception ex) { FileManagerStatus.Text = "Нет доступа к папке: " + ex.Message; }
     }
 
-    private void NavigateFileFolder_Click(object sender, RoutedEventArgs e) => LoadLocalFiles();
+    private void NavigateFileFolder_Click(object sender, RoutedEventArgs e)
+    {
+        LoadLocalFiles();
+        SaveAppSettings();
+    }
 
     private void FileFolderUp_Click(object sender, RoutedEventArgs e)
     {
         try
         {
             var parent = Directory.GetParent(FilePathBox.Text.Trim());
-            if (parent != null) { FilePathBox.Text = parent.FullName; LoadLocalFiles(); }
+            if (parent != null) { FilePathBox.Text = parent.FullName; LoadLocalFiles(); SaveAppSettings(); }
         }
         catch (Exception ex) { FileManagerStatus.Text = ex.Message; }
     }
@@ -662,6 +689,7 @@ public partial class MainWindow : Window
             {
                 FilePathBox.Text = path;
                 LoadLocalFiles();
+                SaveAppSettings();
             }
             else if (File.Exists(path))
             {
@@ -1010,6 +1038,13 @@ public partial class MainWindow : Window
     private void ToggleTheme_Click(object sender, RoutedEventArgs e)
     {
         _isLightTheme = !_isLightTheme;
+        ApplyTheme(_isLightTheme);
+        SaveAppSettings();
+    }
+
+    private void ApplyTheme(bool light)
+    {
+        _isLightTheme = light;
         SetBrush("WindowBg", _isLightTheme ? "#EEF2F7" : "#10151F");
         SetBrush("SidebarBg", _isLightTheme ? "#FFFFFF" : "#151E2B");
         SetBrush("PanelBg", _isLightTheme ? "#FFFFFF" : "#192231");
@@ -1019,6 +1054,52 @@ public partial class MainWindow : Window
         SetBrush("Accent", _isLightTheme ? "#1769D2" : "#4F8CFF");
         SetBrush("AccentPanel", _isLightTheme ? "#1769D2" : "#294B83");
         Background = (Brush)FindResource("WindowBg");
+    }
+
+
+    private void LoadAppSettings()
+    {
+        try
+        {
+            if (File.Exists(AppSettingsPath))
+                _appSettings = JsonSerializer.Deserialize<ClientSettings>(File.ReadAllText(AppSettingsPath)) ?? new ClientSettings();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось загрузить настройки клиента: " + ex.Message,
+                "Настройки", MessageBoxButton.OK, MessageBoxImage.Warning);
+            _appSettings = new ClientSettings();
+        }
+    }
+
+    private void SaveAppSettings()
+    {
+        try
+        {
+            _appSettings.Devices = _devices.ToList();
+            _appSettings.LightTheme = _isLightTheme;
+            _appSettings.Subnet = SubnetBox?.Text?.Trim() ?? _appSettings.Subnet;
+            _appSettings.LastFolder = FilePathBox?.Text?.Trim() ?? _appSettings.LastFolder;
+            _appSettings.SelectedTab = MainTabs?.SelectedIndex ?? _appSettings.SelectedTab;
+            Directory.CreateDirectory(Path.GetDirectoryName(AppSettingsPath)!);
+            var tempPath = AppSettingsPath + ".tmp";
+            File.WriteAllText(tempPath, JsonSerializer.Serialize(_appSettings, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tempPath, AppSettingsPath, true);
+        }
+        catch (Exception ex)
+        {
+            try { File.AppendAllText(Path.Combine(Path.GetDirectoryName(AppSettingsPath)!, "settings-errors.log"),
+                $"[{DateTime.Now:O}] {ex}{Environment.NewLine}"); } catch { }
+        }
+    }
+
+    private sealed class ClientSettings
+    {
+        public List<DeviceRow> Devices { get; set; } = new();
+        public bool LightTheme { get; set; }
+        public string Subnet { get; set; } = "";
+        public string LastFolder { get; set; } = "";
+        public int SelectedTab { get; set; }
     }
 
     private void SetBrush(string key, string hex)
