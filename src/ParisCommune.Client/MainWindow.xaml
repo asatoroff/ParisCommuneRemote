@@ -455,12 +455,11 @@
      <Grid Margin="0,10,0,0">
       <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
       <StackPanel Margin="0,0,0,10">
-       <DockPanel><StackPanel><TextBlock Text="Рабочие столы" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Защищённый просмотр экрана по TLS. Агент на удалённом ПК должен быть запущен пользователем и явно разрешить демонстрацию." Foreground="{StaticResource TextMuted}" FontSize="11" TextWrapping="Wrap"/></StackPanel><Button DockPanel.Dock="Right" Content="＋ Новая вкладка" Click="AddRemoteSession_Click" Background="#355D9C" Padding="16,8"/></DockPanel>
+       <DockPanel><StackPanel><TextBlock Text="Рабочие столы" FontSize="19" FontWeight="SemiBold"/><TextBlock Text="Защищённое подключение по TLS. При первом соединении подтвердите доверие к компьютеру; отпечаток вводить вручную не требуется." Foreground="{StaticResource TextMuted}" FontSize="11" TextWrapping="Wrap"/></StackPanel><Button DockPanel.Dock="Right" Content="＋ Новая вкладка" Click="AddRemoteSession_Click" Background="#355D9C" Padding="16,8"/></DockPanel>
        <WrapPanel Margin="0,8,0,0">
         <TextBox x:Name="DesktopHostBox" Width="155" Height="32" ToolTip="IP или DNS удалённого ПК"/>
         <TextBox x:Name="DesktopPortBox" Width="70" Height="32" Text="47833" ToolTip="Порт агента"/>
-        <PasswordBox x:Name="DesktopTokenBox" Width="170" Height="32" ToolTip="Общий секрет"/>
-        <TextBox x:Name="DesktopFingerprintBox" Width="260" Height="32" ToolTip="SHA-256 отпечаток сертификата"/>
+        <PasswordBox x:Name="DesktopTokenBox" Width="190" Height="32" ToolTip="Общий ключ — минимум 8 символов"/>
         <Button Content="Подключить просмотр" Click="ConnectRemote_Click" Background="#246B50"/>
        </WrapPanel>
       </StackPanel>
