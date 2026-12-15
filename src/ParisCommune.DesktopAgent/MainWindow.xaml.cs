@@ -226,15 +226,19 @@ public partial class MainWindow : Window
         store.Open(OpenFlags.ReadWrite);
         var existing = store.Certificates.Find(X509FindType.FindBySubjectDistinguishedName, subject, false)
             .OfType<X509Certificate2>().FirstOrDefault(c => c.HasPrivateKey && c.NotAfter > DateTime.Now);
-        if (existing != null) return new X509Certificate2(existing);
+        if (existing != null)
+            return new X509Certificate2(existing.Export(X509ContentType.Pfx),
+                (string?)null, X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet);
 
         using var rsa = RSA.Create(2048);
         var req = new CertificateRequest(subject, rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
         req.CertificateExtensions.Add(new X509BasicConstraintsExtension(false, false, 0, false));
         req.CertificateExtensions.Add(new X509KeyUsageExtension(X509KeyUsageFlags.DigitalSignature | X509KeyUsageFlags.KeyEncipherment, false));
-        var cert = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(2));
-        store.Add(cert);
-        return new X509Certificate2(cert);
+        using var generated = req.CreateSelfSigned(DateTimeOffset.UtcNow.AddMinutes(-5), DateTimeOffset.UtcNow.AddYears(2));
+        var persisted = new X509Certificate2(generated.Export(X509ContentType.Pfx),
+            (string?)null, X509KeyStorageFlags.UserKeySet | X509KeyStorageFlags.PersistKeySet | X509KeyStorageFlags.Exportable);
+        store.Add(persisted);
+        return persisted;
     }
 
     private async Task AcceptLoopAsync(CancellationToken ct)
