@@ -74,6 +74,7 @@ public partial class MainWindow : Window
             BulkDevicesList.Items.Add($"{device.Ip} — {device.Name}");
         }
         _messagePollTimer.Tick += async (_, _) => await PollSelectedMessagesAsync();
+        _serverTelemetryTimer.Tick += (_, _) => PollServerTelemetry_Click(this, new RoutedEventArgs());
         Loaded += (_, _) =>
         {
             RefreshSubnets();
@@ -91,6 +92,7 @@ public partial class MainWindow : Window
         {
             SaveAppSettings();
             _messagePollTimer.Stop();
+            _serverTelemetryTimer.Stop();
             foreach (var session in _desktopSessions.Values) session.Cancel();
         };
     }
@@ -119,6 +121,8 @@ public partial class MainWindow : Window
             return;
         }
 
+        if (_serverTelemetryPollInProgress) return;
+        _serverTelemetryPollInProgress = true;
         try
         {
             ServerTelemetryStatus.Text = "Запрашиваю телеметрию по TLS…";
@@ -188,11 +192,13 @@ public partial class MainWindow : Window
             ServerTelemetryStatus.Text = $"Получено {collected:dd.MM.yyyy HH:mm:ss}. CPU {cpu}, RAM {memory}. История сохранена локально. " +
                 (raidWarning ? "ВНИМАНИЕ: состояние RAID требует проверки." : "Данные RAID получены; аппаратный контроллер может требовать фирменный поставщик.");
             PassportStatus.Text = $"Удалённая телеметрия · {collected:dd.MM.yyyy HH:mm:ss}";
+            if (!_serverTelemetryTimer.IsEnabled) _serverTelemetryTimer.Start();
         }
         catch (Exception ex)
         {
             ServerTelemetryStatus.Text = "Ошибка получения телеметрии: " + ex.Message;
         }
+        finally { _serverTelemetryPollInProgress = false; }
     }
 
     private static List<Dictionary<string, string>> ReadTelemetryRows(JsonElement root, string property)
