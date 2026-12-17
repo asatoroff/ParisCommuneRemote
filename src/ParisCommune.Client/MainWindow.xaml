@@ -588,6 +588,22 @@
         <Button DockPanel.Dock="Right" Content="Собрать паспорт" Click="CollectPassport_Click" Background="#355D9C" Padding="16,8"/>
        </DockPanel>
       </Border>
+      <Border Grid.Row="1" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="12" Margin="0,0,0,10">
+       <Grid>
+        <Grid.ColumnDefinitions><ColumnDefinition Width="2*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+        <StackPanel>
+         <TextBlock Text="Удалённая телеметрия Windows Server" FontWeight="SemiBold"/>
+         <TextBlock Text="Адрес сервера, TCP-порт агента и общий ключ. Первое подключение проверяется по TLS-сертификату." Foreground="{StaticResource TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,3,8,0"/>
+         <Grid Margin="0,7,8,0"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+          <TextBox x:Name="ServerTelemetryHostBox" ToolTip="IP или DNS сервера" Height="34"/>
+          <TextBox x:Name="ServerTelemetryPortBox" Grid.Column="1" Text="47833" Margin="6,0" Height="34"/>
+          <PasswordBox x:Name="ServerTelemetryTokenBox" Grid.Column="2" Height="34"/>
+         </Grid>
+        </StackPanel>
+        <Button Grid.Column="1" Content="Получить состояние" Click="PollServerTelemetry_Click" VerticalAlignment="Center" Background="#355D9C" Margin="5"/>
+        <Button Grid.Column="2" Content="Из списка" Click="UseSelectedDeviceForTelemetry_Click" VerticalAlignment="Center" Margin="5"/>
+       </Grid>
+      </Border>
       <Border Grid.Row="1" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14" Margin="0,0,0,10">
        <Grid>
         <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
@@ -596,6 +612,25 @@
         <StackPanel Grid.Column="2"><TextBlock Text="Процессор" Foreground="{StaticResource TextMuted}"/><TextBlock x:Name="PassportCpu" Text="—" TextWrapping="Wrap"/></StackPanel>
         <StackPanel Grid.Column="3"><TextBlock Text="Память" Foreground="{StaticResource TextMuted}"/><TextBlock x:Name="PassportMemory" Text="—"/></StackPanel>
        </Grid>
+      </Border>
+      <Border Grid.Row="3" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14">
+       <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+        <StackPanel Grid.Column="0" Margin="0,0,8,0">
+         <TextBlock Text="Логические тома" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+         <DataGrid x:Name="ServerTelemetryVolumesGrid" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"/>
+        </StackPanel>
+        <StackPanel Grid.Column="1" Margin="8,0,0,0">
+         <TextBlock Text="RAID-массивы" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8"/>
+         <DataGrid x:Name="ServerTelemetryRaidGrid" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"/>
+         <TextBlock Text="Физические диски" FontSize="16" FontWeight="SemiBold" Margin="0,12,0,8"/>
+         <DataGrid x:Name="ServerTelemetryDisksGrid" AutoGenerateColumns="True" IsReadOnly="True" CanUserAddRows="False"/>
+        </StackPanel>
+       </Grid>
+      </Border>
+      <Border Grid.Row="5" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="10" Margin="0,10,0,0">
+       <DockPanel><TextBlock x:Name="ServerTelemetryStatus" Text="Ожидание подключения к агенту сервера." Foreground="{StaticResource TextMuted}" VerticalAlignment="Center"/>
+        <ListBox x:Name="ServerTelemetryHistoryList" DockPanel.Dock="Right" Width="360" Height="70" Background="#101A29" Foreground="#FFFFFF"/>
+       </DockPanel>
       </Border>
       <Border Grid.Row="4" Background="{StaticResource PanelBg}" CornerRadius="10" Padding="14" Margin="0,10,0,0">
        <DockPanel>
