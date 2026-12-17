@@ -106,7 +106,7 @@ namespace ParisCommune.ServerAgent
                     {
                         var telemetry = ServerTelemetryCollector.Collect();
                         var json = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(telemetry);
-                        var bytes = Encoding.UTF8.GetBytes(json + "\\n");
+                        var bytes = Encoding.UTF8.GetBytes(json + "\n");
                         await tls.WriteAsync(bytes, 0, bytes.Length, ct);
                         await tls.FlushAsync(ct);
                         return;
