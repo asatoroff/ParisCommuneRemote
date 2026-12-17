@@ -1384,7 +1384,7 @@ public partial class MainWindow : Window
             await ssl.WriteAsync(secret, cts.Token);
             await ssl.WriteAsync(new byte[] { 0 }, cts.Token);
             await ssl.FlushAsync(cts.Token);
-            status.Text = "● Полный контроль активен · TLS · щёлкните по экрану для клавиатурного ввода";
+            status.Text = "● Удалённое управление активно · TLS · локальный ввод на удалённом ПК не блокируется";
             status.Foreground = new SolidColorBrush(Color.FromRgb(54, 201, 143));
 
             var header = new byte[4];
