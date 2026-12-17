@@ -183,7 +183,7 @@ public partial class MainWindow : Window
     private static IpTile ToTile(IpScanResult result)
     {
         var last = result.IpAddress.Split('.').LastOrDefault() ?? "?";
-        var color = result.HasAgent ? "#2478C8" : result.IsReachable ? "#249B72" : "#48566A";
+        var color = result.HasAgent ? "#8056D6" : result.IsReachable ? "#249B72" : "#48566A";
         return new IpTile
         {
             LastOctet = last,
