@@ -52,6 +52,7 @@ public partial class MainWindow : Window
     private static readonly string AppSettingsPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ParisCommuneRemote", "client-settings.json");
+    private static readonly string ServerTelemetryHistoryPath = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ParisCommuneRemote", "server-health-history.json");
     private static readonly string RemoteTrustPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "ParisCommuneRemote", "remote-desktop-trust.json");
@@ -94,6 +95,121 @@ public partial class MainWindow : Window
         };
     }
 
+
+    private void UseSelectedDeviceForTelemetry_Click(object sender, RoutedEventArgs e)
+    {
+        if (DevicesGrid.SelectedItem is not DeviceRow device)
+        {
+            MessageBox.Show("Сначала выберите сервер во вкладке «Обзор» или «Компьютеры».");
+            return;
+        }
+        ServerTelemetryHostBox.Text = device.Ip;
+        if (string.IsNullOrWhiteSpace(ServerTelemetryTokenBox.Password) && !string.IsNullOrWhiteSpace(DesktopTokenBox.Password))
+            ServerTelemetryTokenBox.Password = DesktopTokenBox.Password;
+    }
+
+    private async void PollServerTelemetry_Click(object sender, RoutedEventArgs e)
+    {
+        var host = ServerTelemetryHostBox.Text.Trim();
+        var token = ServerTelemetryTokenBox.Password;
+        if (string.IsNullOrWhiteSpace(host) || token.Length < 8 ||
+            !int.TryParse(ServerTelemetryPortBox.Text, out var port) || port < 1 || port > 65535)
+        {
+            ServerTelemetryStatus.Text = "Укажите адрес, порт и общий ключ агента (не менее 8 символов).";
+            return;
+        }
+
+        try
+        {
+            ServerTelemetryStatus.Text = "Запрашиваю телеметрию по TLS…";
+            using var tcp = new TcpClient();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+            await tcp.ConnectAsync(host, port, timeout.Token);
+            using var ssl = new SslStream(tcp.GetStream(), false, (_, certificate, _, _) =>
+                TrustRemoteDesktopCertificate(host, port, certificate));
+            await ssl.AuthenticateAsClientAsync(new SslClientAuthenticationOptions
+            {
+                TargetHost = host,
+                EnabledSslProtocols = SslProtocols.Tls12 | SslProtocols.Tls13,
+                CertificateRevocationCheckMode = X509RevocationMode.NoCheck
+            }, timeout.Token);
+
+            var secret = Encoding.UTF8.GetBytes(token);
+            var length = BitConverter.GetBytes(IPAddress.HostToNetworkOrder(secret.Length));
+            await ssl.WriteAsync(length, timeout.Token);
+            await ssl.WriteAsync(secret, timeout.Token);
+            await ssl.WriteAsync(new byte[] { 3 }, timeout.Token);
+            await ssl.FlushAsync(timeout.Token);
+
+            using var reader = new StreamReader(ssl, new UTF8Encoding(false), false, 8192, true);
+            var line = await reader.ReadLineAsync(timeout.Token);
+            if (string.IsNullOrWhiteSpace(line)) throw new IOException("Агент не вернул данные телеметрии.");
+            using var doc = JsonDocument.Parse(line);
+            var root = doc.RootElement;
+
+            var computer = root.TryGetProperty("computerName", out var cn) ? cn.GetString() ?? host : host;
+            var os = root.TryGetProperty("operatingSystem", out var osel) ? osel.GetString() ?? "—" : "—";
+            var cpu = root.TryGetProperty("cpuLoadPercent", out var cpuel) && cpuel.ValueKind == JsonValueKind.Number ? cpuel.GetDouble().ToString("N1") + "%" : "нет данных";
+            var memory = "нет данных";
+            if (root.TryGetProperty("memory", out var mem) && mem.ValueKind == JsonValueKind.Object &&
+                mem.TryGetProperty("usedPercent", out var used) && used.ValueKind == JsonValueKind.Number)
+                memory = used.GetDouble().ToString("N1") + "% занято";
+            PassportComputer.Text = computer;
+            PassportOs.Text = os;
+            PassportCpu.Text = cpu + " · " + (root.TryGetProperty("logicalProcessors", out var lp) ? lp.ToString() : "?") + " потоков";
+            PassportMemory.Text = memory;
+
+            ServerTelemetryVolumesGrid.ItemsSource = ReadTelemetryRows(root, "volumes");
+            ServerTelemetryRaidGrid.ItemsSource = ReadTelemetryRows(root, "raidArrays");
+            ServerTelemetryDisksGrid.ItemsSource = ReadTelemetryRows(root, "physicalDisks");
+
+            var collected = root.TryGetProperty("collectedUtc", out var time) && DateTimeOffset.TryParse(time.GetString(), out var dto)
+                ? dto.ToLocalTime() : DateTimeOffset.Now;
+            var historyLine = $"{collected:dd.MM.yyyy HH:mm:ss} · {computer} · CPU {cpu} · RAM {memory}";
+            var history = new List<string>();
+            try
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(ServerTelemetryHistoryPath)!);
+                if (File.Exists(ServerTelemetryHistoryPath))
+                    history = JsonSerializer.Deserialize<List<string>>(File.ReadAllText(ServerTelemetryHistoryPath)) ?? new();
+            }
+            catch { history = new(); }
+            history.Add(historyLine);
+            if (history.Count > 500) history = history.Skip(history.Count - 500).ToList();
+            File.WriteAllText(ServerTelemetryHistoryPath, JsonSerializer.Serialize(history, new JsonSerializerOptions { WriteIndented = true }));
+            ServerTelemetryHistoryList.ItemsSource = history.AsEnumerable().Reverse().Take(8).ToList();
+
+            var raidRows = ReadTelemetryRows(root, "raidArrays");
+            var raidWarning = raidRows.Any(row => row.Values.Any(value =>
+                value.IndexOf("не определ", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                value.IndexOf("unknown", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                value.IndexOf("degrad", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                value.IndexOf("fail", StringComparison.OrdinalIgnoreCase) >= 0));
+            ServerTelemetryStatus.Text = $"Получено {collected:dd.MM.yyyy HH:mm:ss}. CPU {cpu}, RAM {memory}. История сохранена локально. " +
+                (raidWarning ? "ВНИМАНИЕ: состояние RAID требует проверки." : "Данные RAID получены; аппаратный контроллер может требовать фирменный поставщик.");
+            PassportStatus.Text = $"Удалённая телеметрия · {collected:dd.MM.yyyy HH:mm:ss}";
+        }
+        catch (Exception ex)
+        {
+            ServerTelemetryStatus.Text = "Ошибка получения телеметрии: " + ex.Message;
+        }
+    }
+
+    private static List<Dictionary<string, string>> ReadTelemetryRows(JsonElement root, string property)
+    {
+        var rows = new List<Dictionary<string, string>>();
+        if (!root.TryGetProperty(property, out var array) || array.ValueKind != JsonValueKind.Array) return rows;
+        foreach (var item in array.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object) continue;
+            var row = new Dictionary<string, string>();
+            foreach (var field in item.EnumerateObject())
+                row[field.Name] = field.Value.ValueKind == JsonValueKind.Null ? "—" :
+                    field.Value.ValueKind == JsonValueKind.String ? field.Value.GetString() ?? "—" : field.Value.ToString();
+            rows.Add(row);
+        }
+        return rows;
+    }
 
     private void CollectPassport_Click(object sender, RoutedEventArgs e)
     {
