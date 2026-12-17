@@ -102,6 +102,15 @@ namespace ParisCommune.ServerAgent
                     byte[] expected = Encoding.UTF8.GetBytes(_token);
                     if (!FixedTimeEquals(expected, supplied)) return;
                     byte[] mode = new byte[1]; await ReadExactAsync(tls, mode, ct);
+                    if (mode[0] == 3)
+                    {
+                        var telemetry = ServerTelemetryCollector.Collect();
+                        var json = new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(telemetry);
+                        var bytes = Encoding.UTF8.GetBytes(json + "\\n");
+                        await tls.WriteAsync(bytes, 0, bytes.Length, ct);
+                        await tls.FlushAsync(ct);
+                        return;
+                    }
                     if (mode[0] != 0) return;
                     var inputTask = ProcessInputAsync(tls, ct);
                     while (!ct.IsCancellationRequested && client.Connected)
